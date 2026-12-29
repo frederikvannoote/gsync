@@ -95,18 +95,22 @@ void GoogleDrive::retrieveFiles(const QString &pageToken)
     request.setRawHeader("Authorization", QString("Bearer %1").arg(token).toUtf8());
 
     // Send the GET request
-    m_netManager.get(request);
+    QNetworkReply *reply = m_netManager.get(request);
+    reply->setProperty("RequestType", "FileList");
 }
 
 void GoogleDrive::onFileListReplyFinished(QNetworkReply *reply)
 {
-    // Check if the reply is for the file list
-    if (reply->url().toString().contains("drive/v3/files")) {
+    if (reply->property("RequestType").toString() == "FileList") {
         if (reply->error() != QNetworkReply::NoError) {
             qCritical() << "\n--- Drive API Request Failed ---";
             qCritical() << "Error:" << reply->errorString();
+            qCritical() << "Network error code:" << reply->error();
+            qCritical() << "HTTP status:" << reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            qCritical() << "URL:" << reply->url();
             qCritical() << "Response Body:" << reply->readAll();
             qCritical() << "------------------------------\n";
+            stopFileDiscovery();
         } else {
             QByteArray responseData = reply->readAll();
             QJsonDocument doc = QJsonDocument::fromJson(responseData);
@@ -173,9 +177,8 @@ void GoogleDrive::onFileListReplyFinished(QNetworkReply *reply)
                 qWarning() << responseData;
             }
         }
+        reply->deleteLater();
     }
-
-    reply->deleteLater();
 }
 
 /**
@@ -190,6 +193,16 @@ void GoogleDrive::onFileDownloadReadyRead()
     GoogleFileDownload *localFile = reply->property("LocalFileHandle").value<GoogleFileDownload*>();
     if (localFile)
     {
+        const QByteArray data = reply->readAll();
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (statusCode >= 400)
+        {
+            QByteArray responseBody = reply->property("ResponseBody").toByteArray();
+            responseBody.append(data);
+            reply->setProperty("ResponseBody", responseBody);
+            return;
+        }
+
         // Handle file size
         if (localFile->fileSize() < 0)
         { // Check if we haven't recorded the size yet
@@ -202,9 +215,8 @@ void GoogleDrive::onFileDownloadReadyRead()
         // Store data
         if (localFile->file.isOpen())
         {
-            QByteArray d = reply->readAll();
-            localFile->file.write(d);
-            localFile->increaseDownloaded(d.size());
+            localFile->file.write(data);
+            localFile->increaseDownloaded(data.size());
         }
     }
 }
@@ -248,6 +260,10 @@ void GoogleDrive::onFileDownloadFinished()
         {
             qCritical() << "\n--- File Download Failed ---";
             qCritical() << "Error:" << errorString;
+            qCritical() << "Network error code:" << reply->error();
+            qCritical() << "HTTP status:" << reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            qCritical() << "URL:" << reply->url();
+            qCritical() << "Response Body:" << reply->property("ResponseBody").toByteArray();
             qCritical() << "--------------------------\n";
 
             if (localFile)

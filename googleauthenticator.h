@@ -25,6 +25,7 @@ public Q_SLOTS:
 Q_SIGNALS:
     void started();
     void authenticated();
+    void authenticationFailed();
 
 private slots:
     void onGranted();

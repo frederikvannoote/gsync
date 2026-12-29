@@ -119,6 +119,7 @@ void GoogleAuthenticator::onError(const QString &error, const QString &errorDesc
     qCritical() << "--- OAuth Error Occurred! ---";
     qCritical() << "Error:" << error;
     qCritical() << "Description:" << errorDescription;
+    Q_EMIT authenticationFailed();
     QCoreApplication::exit(1);
 }
 

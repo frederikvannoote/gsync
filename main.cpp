@@ -7,6 +7,7 @@
 #include <QFileDialog>
 #include <QProgressDialog>
 #include <QSettings>
+#include <QEventLoop>
 #include "googleauthenticator.h"
 #include "googledrive.h"
 #include "googlefilelist.h"
@@ -42,10 +43,19 @@ int main(int argc, char *argv[])
     GoogleDrive drive(files, auth);
     GoogleSync sync(drive);
 
-    // Get the user authenticated.
+    // Wait for either the stored token refresh or the browser grant to finish.
+    QEventLoop authenticationLoop;
+    bool authenticated = false;
+    QObject::connect(&auth, &GoogleAuthenticator::authenticated, &authenticationLoop, [&]() {
+        authenticated = true;
+        authenticationLoop.quit();
+    });
+    QObject::connect(&auth, &GoogleAuthenticator::authenticationFailed,
+                     &authenticationLoop, &QEventLoop::quit);
+
     if (auth.hasToken() && auth.loadToken())
     {
-        qInfo() << "Authenticate with existing token.";
+        qInfo() << "Refreshing existing authentication token.";
     }
     else
     {
@@ -55,6 +65,9 @@ int main(int argc, char *argv[])
 
         auth.grant();
     }
+    authenticationLoop.exec();
+    if (!authenticated)
+        return 1;
 
     // Ask where it needs to synchronize to and start file discovery
     {
