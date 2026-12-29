@@ -11,6 +11,7 @@
 
 #include <QObject>
 #include <QSharedData>
+#include "encryption.h"
 #include "storageformat.h"
 #include "syncfiledata.h"
 class GoogleFile;

@@ -296,6 +296,7 @@ bool SyncFile::restore(const QString &toFile)
 
     qDebug() << "Restore completed for" << toFile;
     return true;
+}
 
 bool SyncFile::store(const QString &fromFile)
 {
@@ -344,7 +345,8 @@ bool SyncFile::store(const QString &fromFile)
         randombytes_buf(salt.data(), salt.size());
 #else
         qWarning() << "libsodium not available, generating weak random salt.";
-        QRandomGenerator::global()->generate(salt.data(), salt.size());
+        for (qsizetype i = 0; i < salt.size(); ++i)
+            salt[i] = static_cast<char>(QRandomGenerator::global()->bounded(256));
 #endif
 
         d->keyDerivationSalt = salt;

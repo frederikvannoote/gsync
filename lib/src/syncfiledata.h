@@ -6,8 +6,10 @@
 #pragma once
 
 #include <QSharedData>
+#include <QByteArray>
 #include <QString>
-#include <QDate>
+#include <QDateTime>
+#include "encryption.h"
 #include "storageformat.h"
 
 
@@ -42,6 +44,12 @@ public:
 
     /// How the file data is formatted inside the package
     StorageFormat storageFormat;
+
+    /// Salt used to derive the encryption key
+    QByteArray keyDerivationSalt;
+
+    /// Parameters used by the encryption stream
+    Encryption::Params encryptionParams;
 
     /// Path to the .gsync file (if loaded from or stored to a .gsync file)
     QString gsyncPath;

@@ -15,7 +15,10 @@
 enum class StorageFormat
 {
     /// Raw (uncompressed, unencrypted) file contents
-    RAW
+    RAW,
+
+    /// Encrypted file contents
+    ENCRYPTED
 };
 
 /**
@@ -26,6 +29,9 @@ static QString toString(StorageFormat format)
     switch (format)
     {
     case StorageFormat::RAW:
+        return "RAW";
+    case StorageFormat::ENCRYPTED:
+        return "ENCRYPTED";
     default:
         return "RAW";
     }
