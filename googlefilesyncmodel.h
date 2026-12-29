@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QAbstractTableModel>
+#include <QHash>
+#include <QTimer>
 #include <QVector>
 class GoogleFileSync;
 
@@ -56,7 +58,19 @@ public:
 private Q_SLOTS:
     void onFileSyncStatusUpdate();
     void onFileProgressChanged(int value);
+    void flushPendingChanges();
 
 private:
+    enum PendingChangeFlag {
+        StatusChange = 0x1,
+        ProgressChange = 0x2
+    };
+
+    void rebuildRowLookup();
+    void queueDataChange(GoogleFileSync *fileSync, int change);
+
     QVector<GoogleFileSync*> m_files;
+    QHash<GoogleFileSync*, int> m_rowForFile;
+    QHash<GoogleFileSync*, int> m_pendingChanges;
+    QTimer m_pendingChangesTimer;
 };

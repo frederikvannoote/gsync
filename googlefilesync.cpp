@@ -1,9 +1,10 @@
 #include "googlefilesync.h"
 #include "googlefiledownload.h"
+#include <QDir>
 #include <QFile>
 #include <QDebug>
-#include <QtConcurrent/QtConcurrent>
-#include <QFuture>
+#include <QMetaObject>
+#include <QThread>
 
 
 GoogleFileSync::GoogleFileSync(GoogleDrive &drive,
@@ -18,9 +19,20 @@ GoogleFileSync::GoogleFileSync(GoogleDrive &drive,
     , m_localFilePath(m_localFileDir.filePath(m_file.name()))
     , m_state(UNKNOWN)
     , m_progress(-1)
+    , m_syncRequested(false)
     , m_pDownload(nullptr)
+    , m_copyThread(nullptr)
     , m_downloaded(0)
 {}
+
+GoogleFileSync::~GoogleFileSync()
+{
+    if (m_copyThread)
+    {
+        m_copyThread->wait();
+        delete m_copyThread;
+    }
+}
 
 void GoogleFileSync::setState(State s)
 {
@@ -66,24 +78,19 @@ QString GoogleFileSync::toString(State s)
     }
 }
 
-void GoogleFileSync::analyze()
+void GoogleFileSync::applyAnalysisResult(bool needsSync)
 {
-    const QString localFilePath = this->localFilePath();
+    const bool syncWasRequested = m_syncRequested;
+    m_syncRequested = false;
 
-    setState(State::ANALYZING);
-
-    if (m_file.md5Sum() != calculateMd5Sum(localFilePath))
+    if (needsSync)
     {
-        // Files are different
-        qInfo() << localFilePath << "is out of sync to the file on Google Drive. It does need to be synced.";
-
         setState(State::OUTOFSYNC);
+        if (syncWasRequested)
+            synchronize();
     }
     else
     {
-        // Files are identical
-        qInfo() << localFilePath << "is identical to the file on Google Drive. It does not need to be synced.";
-
         m_progress = 100;
         setState(State::SYNCED);
         Q_EMIT completed();
@@ -92,22 +99,26 @@ void GoogleFileSync::analyze()
 
 void GoogleFileSync::synchronize()
 {
-    if (m_state == State::UNKNOWN)
+    if (m_state == State::UNKNOWN || m_state == State::ANALYZING)
     {
-        auto future = QtConcurrent::run([this]() {
-            this->analyze();
-        });
-        future.then([this]() {
-            this->synchronize();
-        });
+        m_syncRequested = true;
     }
     else if (m_state == State::OUTOFSYNC)
     {
+        m_syncRequested = false;
         m_downloaded = 0;
         m_pDownload = m_drive.download(m_file);
+        if (!m_pDownload)
+        {
+            qCritical() << "Could not start download for" << m_localFilePath;
+            setState(State::OUTOFSYNC);
+            Q_EMIT completed();
+            return;
+        }
+
         connect(m_pDownload, &GoogleFileDownload::completed, this, &GoogleFileSync::onDownloadComplete);
         connect(m_pDownload, &GoogleFileDownload::progress, this, &GoogleFileSync::onProgressChanged);
-        // connect(m_pDownload, &GoogleFileDownload::failed, ...);
+        connect(m_pDownload, &GoogleFileDownload::failed, this, &GoogleFileSync::onDownloadFailed);
 
         setState(State::SYNCING);
 
@@ -122,10 +133,65 @@ void GoogleFileSync::onDownloadComplete()
 {
     const QString localFileDir = this->localFileDir().path();
     const QString localFilePath = this->localFilePath();
-    qInfo() << "Move file to" << localFilePath;
+    const QString downloadedFilePath = m_pDownload->file.fileName();
+    if (!m_pDownload->file.flush())
+    {
+        const QString error = m_pDownload->file.errorString();
+        onFileCopyFinished(false, error);
+        return;
+    }
+    m_pDownload->file.close();
 
-    QDir::root().mkpath(localFileDir);
-    QFile::copy(m_pDownload->file.fileName(), localFilePath);
+    m_copyThread = QThread::create([this, localFileDir, localFilePath, downloadedFilePath]() {
+        QString error;
+        bool success = QDir().mkpath(localFileDir);
+        if (success)
+        {
+            QFile sourceFile(downloadedFilePath);
+            success = sourceFile.copy(localFilePath);
+            if (!success)
+                error = sourceFile.errorString();
+        }
+        else
+        {
+            error = QStringLiteral("Could not create destination directory: %1").arg(localFileDir);
+        }
+
+        QMetaObject::invokeMethod(this, [this, success, error]() {
+            onFileCopyFinished(success, error);
+        }, Qt::QueuedConnection);
+    });
+    m_copyThread->start();
+}
+
+void GoogleFileSync::onDownloadFailed()
+{
+    qCritical() << "Download failed for" << m_localFilePath;
+    delete m_pDownload;
+    m_pDownload = nullptr;
+    setState(State::OUTOFSYNC);
+    Q_EMIT completed();
+}
+
+void GoogleFileSync::onFileCopyFinished(bool success, const QString &error)
+{
+    if (m_copyThread)
+    {
+        m_copyThread->wait();
+        delete m_copyThread;
+        m_copyThread = nullptr;
+    }
+
+    if (!success)
+    {
+        qCritical() << "Failed to copy downloaded file to" << localFilePath() << ":" << error;
+        delete m_pDownload;
+        m_pDownload = nullptr;
+        setState(State::OUTOFSYNC);
+        Q_EMIT completed();
+        return;
+    }
+
     delete m_pDownload;
     m_pDownload = nullptr;
 

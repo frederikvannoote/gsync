@@ -1,8 +1,8 @@
 #include "fileanalyzerunnable.h"
 #include "googlefilesync.h"
 #include "googlesyncdata.h"
+#include <QDebug>
 #include <QMutexLocker>
-
 
 FileAnalyzeRunnable::FileAnalyzeRunnable(QSharedPointer<GoogleSyncData> data,
                                          QObject *parent)
@@ -13,29 +13,45 @@ FileAnalyzeRunnable::FileAnalyzeRunnable(QSharedPointer<GoogleSyncData> data,
 
 void FileAnalyzeRunnable::run()
 {
-    while (m_data->m_keepRunning)
+    while (true)
     {
-        // Wait for new file to analyze.
-        GoogleFileSync *file = nullptr;
+        FileAnalysisRequest request;
         {
             QMutexLocker locker(&m_data->mutex);
-            if (m_data->m_analysisQueue.isEmpty())
-            {
-                m_data->waitCondition.wait(&m_data->mutex); // Wait for new work
-                {
-                    if (!m_data->m_keepRunning)
-                    {
-                        break; // No more work, exit thread
-                    }
-                }
-            }
+            while (m_data->m_analysisQueue.isEmpty() && m_data->m_keepRunning)
+                m_data->waitCondition.wait(&m_data->mutex);
 
-            {
-                file = m_data->m_analysisQueue.dequeue();
-            }
+            if (!m_data->m_keepRunning)
+                return;
+
+            request = m_data->m_analysisQueue.dequeue();
         }
 
-        // Analyze the file.
-        file->analyze();
+        queueUpdate({FileAnalysisUpdate::Started, request.syncItem, false});
+        const QString localMd5Sum = GoogleFileSync::calculateMd5Sum(request.localFilePath);
+        const bool needsSync = request.expectedMd5Sum != localMd5Sum;
+        if (needsSync)
+            qInfo() << request.localFilePath << "is out of sync to the file on Google Drive. It does need to be synced.";
+        else
+            qInfo() << request.localFilePath << "is identical to the file on Google Drive. It does not need to be synced.";
+
+        queueUpdate({FileAnalysisUpdate::Completed, request.syncItem, needsSync});
     }
+}
+
+void FileAnalyzeRunnable::queueUpdate(const FileAnalysisUpdate &update)
+{
+    bool notify = false;
+    {
+        QMutexLocker locker(&m_data->mutex);
+        m_data->m_analysisUpdates.enqueue(update);
+        if (!m_data->m_updateNotificationPending)
+        {
+            m_data->m_updateNotificationPending = true;
+            notify = true;
+        }
+    }
+
+    if (notify)
+        emit analysisUpdatesAvailable();
 }

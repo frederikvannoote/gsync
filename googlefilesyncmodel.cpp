@@ -1,24 +1,40 @@
 #include "googlefilesyncmodel.h"
 #include "googlefilesync.h"
 #include <QColor>
+#include <QMap>
 
 
 GoogleFileSyncModel::GoogleFileSyncModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
+    m_pendingChangesTimer.setSingleShot(true);
+    m_pendingChangesTimer.setInterval(16);
+    connect(&m_pendingChangesTimer, &QTimer::timeout,
+            this, &GoogleFileSyncModel::flushPendingChanges);
 }
 
 void GoogleFileSyncModel::setFiles(const QVector<GoogleFileSync*> &files)
 {
     // Important: Tells the view that the underlying data structure is about to change entirely.
+    m_pendingChangesTimer.stop();
+    m_pendingChanges.clear();
     beginResetModel();
     m_files = files;
-    for (auto fs: files)
+    rebuildRowLookup();
+    for (auto fs : files)
     {
         connect(fs, &GoogleFileSync::stateChanged, this, &GoogleFileSyncModel::onFileSyncStatusUpdate);
         connect(fs, &GoogleFileSync::progressChanged, this, &GoogleFileSyncModel::onFileProgressChanged);
     }
     endResetModel();
+}
+
+void GoogleFileSyncModel::rebuildRowLookup()
+{
+    m_rowForFile.clear();
+    m_rowForFile.reserve(m_files.size());
+    for (int row = 0; row < m_files.size(); ++row)
+        m_rowForFile.insert(m_files.at(row), row);
 }
 
 int GoogleFileSyncModel::rowCount(const QModelIndex &parent) const
@@ -189,44 +205,87 @@ void GoogleFileSyncModel::sort(int column, Qt::SortOrder order)
                   return (order == Qt::AscendingOrder) ? lessThan : !lessThan;
               });
 
+    rebuildRowLookup();
+
     // 3. Notify the views that the data has been sorted
     Q_EMIT layoutChanged();
 }
 
 void GoogleFileSyncModel::onFileSyncStatusUpdate()
 {
-    GoogleFileSync* sender = qobject_cast<GoogleFileSync*>(this->sender());
+    GoogleFileSync *fileSync = qobject_cast<GoogleFileSync*>(sender());
+    if (!fileSync)
+        return;
 
-    for (int row = 0; row < m_files.size(); ++row)
-    {
-        GoogleFileSync *f = m_files.at(row);
-        if (f->file().id() == sender->file().id())
-        {
-            QModelIndex topLeft = index(row, Columns::Name);
-            QModelIndex bottomRight = index(row, Columns::Status);
-
-            emit dataChanged(topLeft, bottomRight, {Qt::DisplayRole, Qt::TextAlignmentRole, CustomRoles::RawSizeRole});
-
-            return;
-        }
-    }
+    queueDataChange(fileSync, StatusChange);
 }
 
 void GoogleFileSyncModel::onFileProgressChanged(int value)
 {
-    GoogleFileSync* sender = qobject_cast<GoogleFileSync*>(this->sender());
+    Q_UNUSED(value);
+    GoogleFileSync *fileSync = qobject_cast<GoogleFileSync*>(sender());
+    if (!fileSync)
+        return;
 
-    for (int row = 0; row < m_files.size(); ++row)
+    queueDataChange(fileSync, ProgressChange);
+}
+
+void GoogleFileSyncModel::queueDataChange(GoogleFileSync *fileSync, int change)
+{
+    m_pendingChanges[fileSync] |= change;
+    if (!m_pendingChangesTimer.isActive())
+        m_pendingChangesTimer.start();
+}
+
+void GoogleFileSyncModel::flushPendingChanges()
+{
+    QMap<int, int> changesByRow;
+    for (auto it = m_pendingChanges.cbegin(); it != m_pendingChanges.cend(); ++it)
     {
-        GoogleFileSync *f = m_files.at(row);
-        if (f->file().id() == sender->file().id())
-        {
-            QModelIndex topLeft = index(row, Columns::Progress);
-            QModelIndex bottomRight = index(row, Columns::Progress);
-
-            emit dataChanged(topLeft, bottomRight, {Qt::DisplayRole, CustomRoles::RawProgressRole});
-
-            return;
-        }
+        const auto row = m_rowForFile.constFind(it.key());
+        if (row != m_rowForFile.cend())
+            changesByRow[row.value()] |= it.value();
     }
+    m_pendingChanges.clear();
+
+    int firstRow = -1;
+    int lastRow = -1;
+    int changes = 0;
+    const auto emitRange = [this](int first, int last, int changeFlags) {
+        if (changeFlags & (StatusChange | ProgressChange))
+        {
+            QList<int> roles{Qt::DisplayRole};
+            if (changeFlags & ProgressChange)
+                roles.append(CustomRoles::RawProgressRole);
+
+            emit dataChanged(index(first, Columns::Progress),
+                             index(last, Columns::Progress), roles);
+        }
+
+        if (changeFlags & StatusChange)
+        {
+            emit dataChanged(index(first, Columns::Status),
+                             index(last, Columns::Status),
+                             {Qt::DisplayRole, Qt::ForegroundRole, CustomRoles::RawStatusRole});
+        }
+    };
+
+    for (auto it = changesByRow.cbegin(); it != changesByRow.cend(); ++it)
+    {
+        if (firstRow >= 0 && (it.key() != lastRow + 1 || it.value() != changes))
+        {
+            emitRange(firstRow, lastRow, changes);
+            firstRow = -1;
+        }
+
+        if (firstRow < 0)
+        {
+            firstRow = it.key();
+            changes = it.value();
+        }
+        lastRow = it.key();
+    }
+
+    if (firstRow >= 0)
+        emitRange(firstRow, lastRow, changes);
 }

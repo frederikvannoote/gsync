@@ -5,6 +5,7 @@
 #include "googledrive.h"
 #include "googlefile.h"
 class GoogleFileDownload;
+class QThread;
 
 
 class GoogleFileSync : public QObject
@@ -15,6 +16,7 @@ public:
                    GoogleFile &file,
                    const QString &baseDir,
                    QObject *parent = nullptr);
+    ~GoogleFileSync() override;
 
     enum State
     {
@@ -37,9 +39,10 @@ public:
     QString localFilePath() const;
 
     static QString toString(State s);
+    static QString calculateMd5Sum(const QString &filePath);
 
 public Q_SLOTS:
-    void analyze();
+    void applyAnalysisResult(bool needsSync);
     void synchronize();
 
 Q_SIGNALS:
@@ -50,11 +53,11 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void onDownloadComplete();
+    void onDownloadFailed();
     void onProgressChanged(qint64 value);
+    void onFileCopyFinished(bool success, const QString &error);
 
 private:
-    static QString calculateMd5Sum(const QString &filePath);
-
     GoogleDrive &m_drive;
     GoogleFile m_file;
     const QString m_baseDir;
@@ -63,7 +66,9 @@ private:
 
     State m_state;
     int m_progress;
+    bool m_syncRequested;
 
     GoogleFileDownload *m_pDownload;
+    QThread *m_copyThread;
     qint64 m_downloaded;
 };

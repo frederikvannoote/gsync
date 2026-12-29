@@ -4,8 +4,27 @@
 #include <QAtomicInt>
 #include <QQueue>
 #include <QWaitCondition>
+#include <QString>
 #include "googlefilesync.h"
 
+struct FileAnalysisRequest
+{
+    GoogleFileSync *syncItem;
+    QString localFilePath;
+    QString expectedMd5Sum;
+};
+
+struct FileAnalysisUpdate
+{
+    enum Type {
+        Started,
+        Completed
+    };
+
+    Type type;
+    GoogleFileSync *syncItem;
+    bool needsSync;
+};
 
 class GoogleSyncData
 {
@@ -17,5 +36,7 @@ public:
     QAtomicInt jobsCount;
     QWaitCondition waitCondition;
     //! @brief Files waiting for MD5 comparison
-    QQueue<GoogleFileSync *> m_analysisQueue;
+    QQueue<FileAnalysisRequest> m_analysisQueue;
+    QQueue<FileAnalysisUpdate> m_analysisUpdates;
+    bool m_updateNotificationPending = false;
 };
