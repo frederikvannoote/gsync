@@ -31,7 +31,7 @@ jobs:
         run: mkdir -Force build
 
       - name: Ensure Conan profile
-        run: conan profile detect
+        run: conan profile detect --force
 
       - name: Conan install
         run: conan install .. --output-folder=. --profile:host=default -s build_type=${{ matrix.build_type }} --build=missing
