@@ -1,3 +1,9 @@
+cmake_minimum_required(VERSION 3.19)
+
+project(gsync_lib LANGUAGES CXX)
+
+find_package(Qt6 REQUIRED COMPONENTS Core Network)
+
 # gsync core library (lib/src)
 add_library(gsync_lib STATIC
     syncfile.h syncfile.cpp
