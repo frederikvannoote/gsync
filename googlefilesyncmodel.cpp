@@ -1,6 +1,7 @@
 #include "googlefilesyncmodel.h"
 #include "googlefilesync.h"
 #include <QColor>
+#include <QFileInfo>
 #include <QMap>
 
 
@@ -20,9 +21,15 @@ void GoogleFileSyncModel::setFiles(const QVector<GoogleFileSync*> &files)
     m_pendingChanges.clear();
     beginResetModel();
     m_files = files;
+    m_fileIconsBySuffix.clear();
     rebuildRowLookup();
     for (auto fs : files)
     {
+        const QFileInfo fileInfo(fs->file().name());
+        const QString suffix = fileInfo.suffix().toLower();
+        if (!m_fileIconsBySuffix.contains(suffix))
+            m_fileIconsBySuffix.insert(suffix, m_fileIconProvider.icon(fileInfo));
+
         connect(fs, &GoogleFileSync::stateChanged, this, &GoogleFileSyncModel::onFileSyncStatusUpdate);
         connect(fs, &GoogleFileSync::progressChanged, this, &GoogleFileSyncModel::onFileProgressChanged);
     }
@@ -65,6 +72,10 @@ QVariant GoogleFileSyncModel::data(const QModelIndex &index, int role) const
     const GoogleFileSync *fs = m_files.at(index.row());
     switch (role)
     {
+    case Qt::DecorationRole:
+        if (index.column() == Columns::Name)
+            return m_fileIconsBySuffix.value(QFileInfo(fs->file().name()).suffix().toLower());
+        break;
     case Qt::DisplayRole:
     case Qt::EditRole: // Allow proxy model to read this role for sorting/filtering
         switch (index.column())

@@ -1,7 +1,9 @@
 #pragma once
 
 #include <QAbstractTableModel>
+#include <QFileIconProvider>
 #include <QHash>
+#include <QIcon>
 #include <QTimer>
 #include <QVector>
 class GoogleFileSync;
@@ -72,5 +74,7 @@ private:
     QVector<GoogleFileSync*> m_files;
     QHash<GoogleFileSync*, int> m_rowForFile;
     QHash<GoogleFileSync*, int> m_pendingChanges;
+    QHash<QString, QIcon> m_fileIconsBySuffix;
+    QFileIconProvider m_fileIconProvider;
     QTimer m_pendingChangesTimer;
 };

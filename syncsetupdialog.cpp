@@ -84,12 +84,12 @@ void SyncSetupDialog::browseForDirectory()
 void SyncSetupDialog::updateEncryptionFields()
 {
     const bool encrypted = encryptionEnabled();
-    ui->passphraseLabel->setVisible(encrypted);
-    ui->passphraseEdit->setVisible(encrypted);
-    ui->confirmPassphraseEdit->setVisible(encrypted && requiresPassphraseConfirmation());
-    ui->confirmPassphraseLabel->setVisible(encrypted && requiresPassphraseConfirmation());
-    ui->showPassphraseCheckBox->setVisible(encrypted);
-    ui->storageNoteLabel->setVisible(encrypted);
+    ui->passphraseLabel->setEnabled(encrypted);
+    ui->passphraseEdit->setEnabled(encrypted);
+    ui->confirmPassphraseEdit->setEnabled(encrypted && requiresPassphraseConfirmation());
+    ui->confirmPassphraseLabel->setEnabled(encrypted && requiresPassphraseConfirmation());
+    ui->showPassphraseCheckBox->setEnabled(encrypted);
+    ui->storageNoteLabel->setEnabled(encrypted);
     if (m_encryptionAvailable)
         ui->statusLabel->clear();
     else
