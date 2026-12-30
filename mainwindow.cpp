@@ -9,6 +9,7 @@
 #include "progressdelegate.h"
 #include <QApplication>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -17,6 +18,8 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QProgressDialog>
+#include <QPushButton>
 #include <QSettings>
 #include <QSlider>
 #include <QToolBar>
@@ -62,8 +65,8 @@ MainWindow::MainWindow(GoogleAuthenticator &authenticator,
     connect(ui->actionShowSyncingFiles, &QAction::triggered, this, [proxyModel](bool checked) {
         proxyModel->setFilter(StatusFilterProxyModel::FilterSyncing, checked);
     });
-    connect(ui->actionQuit, &QAction::triggered, this, [](bool checked) {
-        qApp->quit();
+    connect(ui->actionQuit, &QAction::triggered, this, [this](bool) {
+        close();
     });
 
     QVector<GoogleFileSync*> fs = m_sync.files();
@@ -137,6 +140,54 @@ MainWindow::MainWindow(GoogleAuthenticator &authenticator,
 MainWindow::~MainWindow()
 {
     delete ui;
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    const int pendingSyncs = m_sync.pendingSyncCount();
+    if (pendingSyncs == 0) {
+        event->accept();
+        return;
+    }
+
+    QMessageBox confirmation(this);
+    confirmation.setIcon(QMessageBox::Question);
+    confirmation.setWindowTitle(tr("Syncs are still in progress"));
+    confirmation.setText(
+        tr("%1 file syncs are running or queued. Wait for them to finish before closing?")
+            .arg(pendingSyncs));
+    QPushButton *waitButton = confirmation.addButton(
+        tr("Wait for syncs"), QMessageBox::AcceptRole);
+    confirmation.addButton(tr("Keep app open"), QMessageBox::RejectRole);
+    confirmation.setDefaultButton(waitButton);
+    confirmation.exec();
+
+    if (confirmation.clickedButton() != waitButton) {
+        event->ignore();
+        return;
+    }
+
+    QProgressDialog waitDialog(
+        tr("Finishing file syncs before closing..."),
+        tr("Keep app open"), 0, 0, this);
+    waitDialog.setWindowTitle(tr("Waiting for syncs"));
+    waitDialog.setMinimumDuration(0);
+    waitDialog.setWindowModality(Qt::WindowModal);
+    connect(&m_sync, &GoogleSync::completed,
+            &waitDialog, &QProgressDialog::accept);
+
+    if (m_sync.pendingSyncCount() > 0
+        && waitDialog.exec() != QDialog::Accepted) {
+        event->ignore();
+        return;
+    }
+
+    if (m_sync.pendingSyncCount() > 0) {
+        event->ignore();
+        return;
+    }
+
+    event->accept();
 }
 
 void MainWindow::createStatusBar()

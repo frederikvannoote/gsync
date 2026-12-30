@@ -127,6 +127,11 @@ int GoogleSync::runningSyncs() const
     return m_runningSyncs;
 }
 
+int GoogleSync::pendingSyncCount() const
+{
+    return m_runningSyncs + m_syncQueue.size();
+}
+
 void GoogleSync::start()
 {
     m_started = true;

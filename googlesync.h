@@ -33,6 +33,7 @@ public:
     QVector<GoogleFileSync*> files() const;
 
     int runningSyncs() const;
+    int pendingSyncCount() const;
 
 public Q_SLOTS:
     void start();

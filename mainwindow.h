@@ -12,6 +12,7 @@ class GoogleFileList;
 class GoogleDrive;
 class GoogleSync;
 class StatusFilterProxyModel;
+class QCloseEvent;
 
 
 class MainWindow : public QMainWindow
@@ -25,6 +26,9 @@ public:
                         GoogleSync &sync,
                         QWidget *parent = nullptr);
     ~MainWindow();
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
 
 private:
     void createStatusBar();
