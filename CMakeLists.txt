@@ -18,7 +18,7 @@ qt_standard_project_setup(I18N_TRANSLATED_LANGUAGES en de fr zh da nl fi fr el j
 
 qt_add_executable(GSync
         main.cpp
-        syncsetupdialog.h syncsetupdialog.cpp
+        syncsetupdialog.h syncsetupdialog.cpp syncsetupdialog.ui
         googleauthenticator.h googleauthenticator.cpp
         googledrive.h googledrive.cpp
         googlefilelist.h googlefilelist.cpp

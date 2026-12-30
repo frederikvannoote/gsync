@@ -2,10 +2,9 @@
 
 #include <QDialog>
 
-class QLabel;
-class QCheckBox;
-class QLineEdit;
-class QRadioButton;
+namespace Ui {
+class SyncSetupDialog;
+}
 
 class SyncSetupDialog : public QDialog
 {
@@ -15,6 +14,7 @@ public:
                     bool previousEncryptionEnabled,
                     bool encryptionAvailable,
                     QWidget *parent = nullptr);
+    ~SyncSetupDialog() override;
 
     QString directory() const;
     bool encryptionEnabled() const;
@@ -32,15 +32,5 @@ private:
     QString m_previousDirectory;
     bool m_previousEncryptionEnabled;
     bool m_encryptionAvailable;
-
-    QLineEdit *m_directoryEdit;
-    QRadioButton *m_unencryptedRadio;
-    QRadioButton *m_encryptedRadio;
-    QLabel *m_passphraseLabel;
-    QLineEdit *m_passphraseEdit;
-    QLineEdit *m_confirmPassphraseEdit;
-    QLabel *m_confirmPassphraseLabel;
-    QCheckBox *m_showPassphrase;
-    QLabel *m_storageNote;
-    QLabel *m_statusLabel;
+    Ui::SyncSetupDialog *ui;
 };
