@@ -11,6 +11,7 @@ class GoogleAuthenticator;
 class GoogleFileList;
 class GoogleDrive;
 class GoogleSync;
+class StatusFilterProxyModel;
 
 
 class MainWindow : public QMainWindow
@@ -27,7 +28,7 @@ public:
 
 private:
     void createStatusBar();
-    void createToolBar();
+    void createToolBar(StatusFilterProxyModel *proxyModel);
 
     Ui::MainWindow *ui;
     GoogleAuthenticator &m_authenticator;

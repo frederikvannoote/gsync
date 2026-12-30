@@ -26,49 +26,58 @@ void StatusFilterProxyModel::setFilter(FilterStateFlag flag, bool checked)
     invalidateFilter();
 }
 
+void StatusFilterProxyModel::setSearchText(const QString &text)
+{
+    if (m_searchText == text)
+        return;
+
+    m_searchText = text;
+    invalidateFilter();
+}
+
 bool StatusFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const
 {
-    // If set to FilterAll, accept every row immediately.
-    if (m_currentFilterState == FilterAll) {
+    if (m_currentFilterState != FilterAll) {
+        const QModelIndex statusIndex =
+            sourceModel()->index(sourceRow, GoogleFileSyncModel::Status, sourceParent);
+        const QVariant data =
+            sourceModel()->data(statusIndex, GoogleFileSyncModel::CustomRoles::RawStatusRole);
+        if (!data.isValid())
+            return false;
+
+        const GoogleFileSync::State fileState =
+            static_cast<GoogleFileSync::State>(data.toInt());
+        FilterStateFlag fileFilterFlag = FilterStateFlag::FilterUnknown;
+        switch (fileState) {
+        case GoogleFileSync::State::ANALYZING:
+            fileFilterFlag = FilterStateFlag::FilterAnalyzing;
+            break;
+        case GoogleFileSync::State::OUTOFSYNC:
+            fileFilterFlag = FilterStateFlag::FilterNeedsSyncing;
+            break;
+        case GoogleFileSync::State::SYNCING:
+            fileFilterFlag = FilterStateFlag::FilterSyncing;
+            break;
+        case GoogleFileSync::State::SYNCED:
+            fileFilterFlag = FilterStateFlag::FilterSynced;
+            break;
+        case GoogleFileSync::State::UNKNOWN:
+        default:
+            fileFilterFlag = FilterStateFlag::FilterUnknown;
+            break;
+        }
+
+        if (!m_currentFilterState.testFlag(fileFilterFlag))
+            return false;
+    }
+
+    if (m_searchText.isEmpty())
         return true;
-    }
 
-    // Get the index for the Status column (assuming this is where your state is stored)
-    // You MUST know the column number where the status data is located in your source model.
-    QModelIndex statusIndex = sourceModel()->index(sourceRow, GoogleFileSyncModel::Status, sourceParent);
-
-    // Retrieve the raw state value using the CustomRole if available,
-    // or just the DisplayRole string if that's what your model exposes.
-    // Assuming your GoogleFileSyncModel exposes the raw State enum value via Qt::UserRole + 1 (as is common).
-    QVariant data = sourceModel()->data(statusIndex, GoogleFileSyncModel::CustomRoles::RawStatusRole);
-
-    // Safety check: if data isn't valid, don't show the row.
-    if (!data.isValid()) {
-        return false;
-    }
-
-    // Convert the QVariant back to the GoogleFileSync::State enum value
-    GoogleFileSync::State fileState = static_cast<GoogleFileSync::State>(data.toInt());
-    FilterStateFlag fileFilterFlag = FilterStateFlag::FilterUnknown;
-    switch (fileState)
-    {
-    case GoogleFileSync::State::ANALYZING:
-        fileFilterFlag = FilterStateFlag::FilterAnalyzing;
-        break;
-    case GoogleFileSync::State::OUTOFSYNC:
-        fileFilterFlag = FilterStateFlag::FilterNeedsSyncing;
-        break;
-    case GoogleFileSync::State::SYNCING:
-        fileFilterFlag = FilterStateFlag::FilterSyncing;
-        break;
-    case GoogleFileSync::State::SYNCED:
-        fileFilterFlag = FilterStateFlag::FilterSynced;
-        break;
-    case GoogleFileSync::State::UNKNOWN:
-    default:
-        fileFilterFlag = FilterStateFlag::FilterUnknown;
-        break;
-    }
-
-    return m_currentFilterState.testFlag(fileFilterFlag);
+    const QModelIndex nameIndex =
+        sourceModel()->index(sourceRow, GoogleFileSyncModel::Name, sourceParent);
+    const QModelIndex pathIndex =
+        sourceModel()->index(sourceRow, GoogleFileSyncModel::Path, sourceParent);
+    return sourceModel()->data(nameIndex).toString().contains(m_searchText, Qt::CaseInsensitive)
+        || sourceModel()->data(pathIndex).toString().contains(m_searchText, Qt::CaseInsensitive);
 }

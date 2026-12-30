@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QSortFilterProxyModel>
+#include <QString>
 
 
 class StatusFilterProxyModel : public QSortFilterProxyModel
@@ -27,6 +28,7 @@ public:
 
     void setFilterStatus(FilterState state);
     void setFilter(FilterStateFlag flag, bool checked);
+    void setSearchText(const QString &text);
 
 protected:
     // This is the core method for filtering. Returns true if the row should be shown.
@@ -34,4 +36,5 @@ protected:
 
 private:
     FilterState m_currentFilterState;
+    QString m_searchText;
 };

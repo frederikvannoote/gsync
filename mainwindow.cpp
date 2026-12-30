@@ -8,6 +8,7 @@
 #include "statusfilterproxymodel.h"
 #include "progressdelegate.h"
 #include <QFileDialog>
+#include <QLineEdit>
 #include <QToolBar>
 
 
@@ -27,13 +28,13 @@ MainWindow::MainWindow(GoogleAuthenticator &authenticator,
     , m_pSyncedFiles(nullptr)
 {
     ui->setupUi(this);
-    createToolBar();
     createStatusBar();
 
     GoogleFileSyncModel *model = new GoogleFileSyncModel(this);
     StatusFilterProxyModel *proxyModel = new StatusFilterProxyModel(this);
     proxyModel->setDynamicSortFilter(true);
     proxyModel->setSourceModel(model);
+    createToolBar(proxyModel);
 
     connect(ui->actionShowFilesWithUnknownStatus, &QAction::triggered, this, [proxyModel](bool checked) {
         proxyModel->setFilter(StatusFilterProxyModel::FilterUnknown, checked);
@@ -93,7 +94,7 @@ void MainWindow::createStatusBar()
     statusBar->addPermanentWidget(m_pSyncedFiles, 1);
 }
 
-void MainWindow::createToolBar()
+void MainWindow::createToolBar(StatusFilterProxyModel *proxyModel)
 {
     QToolBar *toolBar = addToolBar(tr("Filters"));
 
@@ -102,4 +103,15 @@ void MainWindow::createToolBar()
     toolBar->addAction(ui->actionShowOutOfSyncFiles);
     toolBar->addAction(ui->actionShowSyncingFiles);
     toolBar->addAction(ui->actionShowInSyncFiles);
+
+    toolBar->addSeparator();
+    QLineEdit *searchBox = new QLineEdit(toolBar);
+    searchBox->setClearButtonEnabled(true);
+    searchBox->setPlaceholderText(tr("Search files or paths"));
+    searchBox->setToolTip(tr("Filter by file name or path"));
+    searchBox->setMinimumWidth(180);
+    searchBox->setMaximumWidth(280);
+    toolBar->addWidget(searchBox);
+    connect(searchBox, &QLineEdit::textChanged,
+            proxyModel, &StatusFilterProxyModel::setSearchText);
 }
