@@ -201,7 +201,6 @@ void GoogleFileSync::onDownloadComplete()
 {
     const QString localFileDir = this->localFileDir().path();
     const QString localFilePath = this->localFilePath();
-    const QString archiveFilePath = this->archiveFilePath();
     const QString storageFilePath = this->storageFilePath();
     const QString downloadedFilePath = m_pDownload->file.fileName();
     const GoogleFile file = m_file;
@@ -215,7 +214,7 @@ void GoogleFileSync::onDownloadComplete()
     }
     m_pDownload->file.close();
 
-    m_copyThread = QThread::create([this, localFileDir, localFilePath, archiveFilePath,
+    m_copyThread = QThread::create([this, localFileDir, localFilePath,
                                     storageFilePath, downloadedFilePath, file, storageFormat, passphrase]() {
         QString error;
         bool success = QDir().mkpath(localFileDir);
@@ -236,16 +235,11 @@ void GoogleFileSync::onDownloadComplete()
             error = QStringLiteral("Could not create destination directory: %1").arg(localFileDir);
         }
 
-        QMetaObject::invokeMethod(this, [this, success, error, localFilePath, archiveFilePath, file, storageFormat]() mutable {
+        QMetaObject::invokeMethod(this, [this, success, error, localFilePath, storageFormat]() mutable {
             if (success && storageFormat == StorageFormat::ENCRYPTED
                 && !removePlaintextFile(localFilePath, error)) {
                 success = false;
                 qCritical() << "Encrypted copy was stored, but plaintext remains:" << error;
-            }
-            if (success && storageFormat == StorageFormat::RAW) {
-                SyncFile oldArchive = SyncFile::fromFile(archiveFilePath);
-                if (oldArchive.fileId() == file.id() && !QFile::remove(archiveFilePath))
-                    qWarning() << "Could not remove stale .gsync archive:" << archiveFilePath;
             }
             onFileCopyFinished(success, error);
         }, Qt::QueuedConnection);

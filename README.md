@@ -16,7 +16,9 @@ available only in builds that include libsodium.
 Encrypted containers still expose file names and sync metadata. Downloads are
 temporarily staged in plaintext before they are encrypted. Changing the storage
 mode may replace local synced files with copies from Google Drive; local-only
-changes may be lost.
+changes may be lost. When switching to unencrypted mode, existing `.gsync`
+containers are left untouched; remove them manually only after confirming the
+unencrypted copies are complete.
 
 ## Windows installer
 

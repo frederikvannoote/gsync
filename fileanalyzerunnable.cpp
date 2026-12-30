@@ -44,12 +44,6 @@ void FileAnalyzeRunnable::run()
         } else {
             const QString localMd5Sum = GoogleFileSync::calculateMd5Sum(request.localFilePath);
             needsSync = request.expectedMd5Sum != localMd5Sum;
-            if (QFile::exists(request.archiveFilePath)) {
-                const SyncFile storedFile = SyncFile::fromFile(request.archiveFilePath);
-                if (storedFile.fileId() == request.expectedFileId
-                    && storedFile.storageFormat() != StorageFormat::RAW)
-                    needsSync = true;
-            }
         }
         if (needsSync)
             qInfo() << request.localFilePath << "is out of sync to the file on Google Drive. It does need to be synced.";
