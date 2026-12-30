@@ -6,12 +6,16 @@
 #include <QWaitCondition>
 #include <QString>
 #include "googlefilesync.h"
+#include "lib/src/storageformat.h"
 
 struct FileAnalysisRequest
 {
     GoogleFileSync *syncItem;
     QString localFilePath;
+    QString archiveFilePath;
+    QString expectedFileId;
     QString expectedMd5Sum;
+    StorageFormat storageFormat;
 };
 
 struct FileAnalysisUpdate

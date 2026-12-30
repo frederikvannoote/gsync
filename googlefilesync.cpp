@@ -1,15 +1,56 @@
 #include "googlefilesync.h"
 #include "googlefiledownload.h"
+#include "lib/src/syncfile.h"
 #include <QDir>
 #include <QFile>
 #include <QDebug>
 #include <QMetaObject>
+#include <QSaveFile>
 #include <QThread>
 
+namespace {
+bool copyFileAtomically(const QString &sourcePath, const QString &destinationPath, QString &error)
+{
+    QFile source(sourcePath);
+    if (!source.open(QIODevice::ReadOnly)) {
+        error = source.errorString();
+        return false;
+    }
+
+    QSaveFile destination(destinationPath);
+    if (!destination.open(QIODevice::WriteOnly)) {
+        error = destination.errorString();
+        return false;
+    }
+
+    QByteArray buffer(1024 * 1024, Qt::Uninitialized);
+    while (!source.atEnd()) {
+        const qint64 bytesRead = source.read(buffer.data(), buffer.size());
+        if (bytesRead < 0) {
+            error = source.errorString();
+            destination.cancelWriting();
+            return false;
+        }
+        if (destination.write(buffer.constData(), bytesRead) != bytesRead) {
+            error = destination.errorString();
+            destination.cancelWriting();
+            return false;
+        }
+    }
+
+    if (!destination.commit()) {
+        error = destination.errorString();
+        return false;
+    }
+    return true;
+}
+}
 
 GoogleFileSync::GoogleFileSync(GoogleDrive &drive,
                                GoogleFile &file,
                                const QString &baseDir,
+                               StorageFormat storageFormat,
+                               const QString &passphrase,
                                QObject *parent)
     : QObject{parent}
     , m_drive(drive)
@@ -17,6 +58,8 @@ GoogleFileSync::GoogleFileSync(GoogleDrive &drive,
     , m_baseDir(baseDir)
     , m_localFileDir(QDir(m_baseDir).filePath(m_file.path()))
     , m_localFilePath(m_localFileDir.filePath(m_file.name()))
+    , m_storageFormat(storageFormat)
+    , m_passphrase(passphrase)
     , m_state(UNKNOWN)
     , m_progress(-1)
     , m_syncRequested(false)
@@ -58,6 +101,16 @@ QDir GoogleFileSync::localFileDir() const
 QString GoogleFileSync::localFilePath() const
 {
     return m_localFilePath;
+}
+
+QString GoogleFileSync::archiveFilePath() const
+{
+    return m_localFilePath + ".gsync";
+}
+
+QString GoogleFileSync::storageFilePath() const
+{
+    return m_storageFormat == StorageFormat::ENCRYPTED ? archiveFilePath() : m_localFilePath;
 }
 
 QString GoogleFileSync::toString(State s)
@@ -133,7 +186,12 @@ void GoogleFileSync::onDownloadComplete()
 {
     const QString localFileDir = this->localFileDir().path();
     const QString localFilePath = this->localFilePath();
+    const QString archiveFilePath = this->archiveFilePath();
+    const QString storageFilePath = this->storageFilePath();
     const QString downloadedFilePath = m_pDownload->file.fileName();
+    const GoogleFile file = m_file;
+    const StorageFormat storageFormat = m_storageFormat;
+    const QString passphrase = m_passphrase;
     if (!m_pDownload->file.flush())
     {
         const QString error = m_pDownload->file.errorString();
@@ -142,22 +200,38 @@ void GoogleFileSync::onDownloadComplete()
     }
     m_pDownload->file.close();
 
-    m_copyThread = QThread::create([this, localFileDir, localFilePath, downloadedFilePath]() {
+    m_copyThread = QThread::create([this, localFileDir, localFilePath, archiveFilePath,
+                                    storageFilePath, downloadedFilePath, file, storageFormat, passphrase]() {
         QString error;
         bool success = QDir().mkpath(localFileDir);
         if (success)
         {
-            QFile sourceFile(downloadedFilePath);
-            success = sourceFile.copy(localFilePath);
-            if (!success)
-                error = sourceFile.errorString();
+            if (storageFormat == StorageFormat::ENCRYPTED) {
+                SyncFile storedFile(file.id(), file.name(), file.md5Sum(), file.lastModified(),
+                                    storageFormat);
+                success = storedFile.store(downloadedFilePath, storageFilePath, passphrase);
+                if (!success)
+                    error = QStringLiteral("Could not encrypt or store downloaded file.");
+            } else {
+                success = copyFileAtomically(downloadedFilePath, storageFilePath, error);
+            }
         }
         else
         {
             error = QStringLiteral("Could not create destination directory: %1").arg(localFileDir);
         }
 
-        QMetaObject::invokeMethod(this, [this, success, error]() {
+        QMetaObject::invokeMethod(this, [this, success, error, localFilePath, archiveFilePath, file, storageFormat]() mutable {
+            if (success && storageFormat == StorageFormat::ENCRYPTED
+                && QFile::exists(localFilePath) && !QFile::remove(localFilePath)) {
+                success = false;
+                error = QStringLiteral("Encrypted copy was stored, but the original plaintext file could not be removed.");
+            }
+            if (success && storageFormat == StorageFormat::RAW) {
+                SyncFile oldArchive = SyncFile::fromFile(archiveFilePath);
+                if (oldArchive.fileId() == file.id() && !QFile::remove(archiveFilePath))
+                    qWarning() << "Could not remove stale .gsync archive:" << archiveFilePath;
+            }
             onFileCopyFinished(success, error);
         }, Qt::QueuedConnection);
     });

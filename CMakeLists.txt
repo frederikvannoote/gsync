@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.19)
 
 project(GSync VERSION 0.1 LANGUAGES CXX)
 
+include(CTest)
+
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -16,6 +18,7 @@ qt_standard_project_setup(I18N_TRANSLATED_LANGUAGES en de fr zh da nl fi fr el j
 
 qt_add_executable(GSync
         main.cpp
+        syncsetupdialog.h syncsetupdialog.cpp
         googleauthenticator.h googleauthenticator.cpp
         googledrive.h googledrive.cpp
         googlefilelist.h googlefilelist.cpp

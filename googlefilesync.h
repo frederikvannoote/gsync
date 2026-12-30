@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QDir>
+#include "lib/src/storageformat.h"
 #include "googledrive.h"
 #include "googlefile.h"
 class GoogleFileDownload;
@@ -15,6 +16,8 @@ public:
     GoogleFileSync(GoogleDrive &drive,
                    GoogleFile &file,
                    const QString &baseDir,
+                   StorageFormat storageFormat = StorageFormat::RAW,
+                   const QString &passphrase = {},
                    QObject *parent = nullptr);
     ~GoogleFileSync() override;
 
@@ -37,6 +40,8 @@ public:
     QDir localFileDir() const;
     //! @brief Path of the local file.
     QString localFilePath() const;
+    QString archiveFilePath() const;
+    QString storageFilePath() const;
 
     static QString toString(State s);
     static QString calculateMd5Sum(const QString &filePath);
@@ -63,6 +68,8 @@ private:
     const QString m_baseDir;
     const QDir m_localFileDir;
     const QString m_localFilePath;
+    const StorageFormat m_storageFormat;
+    const QString m_passphrase;
 
     State m_state;
     int m_progress;

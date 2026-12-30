@@ -68,9 +68,16 @@ QString GoogleSync::baseDir() const
     return m_baseDir;
 }
 
+void GoogleSync::setStorageOptions(StorageFormat storageFormat, const QString &passphrase)
+{
+    m_storageFormat = storageFormat;
+    m_passphrase = passphrase;
+}
+
 void GoogleSync::add(GoogleFile &file)
 {
-    GoogleFileSync *fs = new GoogleFileSync(m_drive, file, m_baseDir, this);
+    GoogleFileSync *fs = new GoogleFileSync(
+        m_drive, file, m_baseDir, m_storageFormat, m_passphrase, this);
     connect(fs, &GoogleFileSync::stateChanged, this, &GoogleSync::onStateChanged);
     m_fileStates.insert(fs, fs->state());
     m_queuedFiles.insert(fs);
@@ -80,7 +87,12 @@ void GoogleSync::add(GoogleFile &file)
     {
         QMutexLocker locker(&m_analysisData->mutex);
         m_analysisData->m_analysisQueue.enqueue(
-                {fs, fs->localFilePath(), fs->file().md5Sum()});
+                {fs,
+                 fs->localFilePath(),
+                 fs->archiveFilePath(),
+                 fs->file().id(),
+                 fs->file().md5Sum(),
+                 m_storageFormat});
     }
 
     // Add to synchronize queue

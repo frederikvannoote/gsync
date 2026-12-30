@@ -1,19 +1,85 @@
 #include "mainwindow.h"
 
 #include <QApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
 #include <QLocale>
 #include <QTranslator>
 #include <QMessageBox>
-#include <QFileDialog>
+#include <QFile>
 #include <QProgressDialog>
 #include <QSettings>
 #include <QEventLoop>
+#include <QTemporaryFile>
+#include "encryption.h"
 #include "googleauthenticator.h"
 #include "googledrive.h"
 #include "googlefilelist.h"
 #include "googlesync.h"
-#include "syncfile.h"
+#include "lib/src/storageformat.h"
+#include "syncsetupdialog.h"
+#include "lib/src/syncfile.h"
 
+namespace {
+bool verifyOrCreatePassphraseCheck(const QString &directory,
+                                   const QString &passphrase,
+                                   QString &error)
+{
+    const QByteArray verifierContents("GSync encrypted storage passphrase check v1");
+    const QString verifierPath = QDir(directory).filePath(".gsync-passphrase-check.gsync");
+
+    if (QFile::exists(verifierPath)) {
+        SyncFile verifier = SyncFile::fromFile(verifierPath);
+        if (verifier.fileId() != QStringLiteral("gsync-passphrase-check")
+            || verifier.storageFormat() != StorageFormat::ENCRYPTED) {
+            error = QObject::tr("The passphrase verification file is invalid.");
+            return false;
+        }
+
+        QTemporaryFile restoredFile;
+        if (!restoredFile.open()) {
+            error = QObject::tr("Could not create a temporary file to verify the passphrase.");
+            return false;
+        }
+        const QString restoredPath = restoredFile.fileName();
+        restoredFile.close();
+        if (!verifier.restore(restoredPath, passphrase)) {
+            error = QObject::tr("That passphrase does not unlock this encrypted sync folder.");
+            return false;
+        }
+
+        QFile restored(restoredPath);
+        if (!restored.open(QIODevice::ReadOnly) || restored.readAll() != verifierContents) {
+            error = QObject::tr("The passphrase verification file could not be read.");
+            return false;
+        }
+        return true;
+    }
+
+    QTemporaryFile sourceFile;
+    if (!sourceFile.open()
+        || sourceFile.write(verifierContents) != verifierContents.size()
+        || !sourceFile.flush()) {
+        error = QObject::tr("Could not prepare the passphrase verification file.");
+        return false;
+    }
+    const QString sourcePath = sourceFile.fileName();
+    sourceFile.close();
+
+    SyncFile verifier(QStringLiteral("gsync-passphrase-check"),
+                      QStringLiteral("GSync passphrase check"),
+                      QString::fromLatin1(QCryptographicHash::hash(
+                          verifierContents, QCryptographicHash::Md5).toHex()),
+                      QDateTime::currentDateTime(),
+                      StorageFormat::ENCRYPTED);
+    if (!verifier.store(sourcePath, verifierPath, passphrase)) {
+        error = QObject::tr("Could not create the encrypted passphrase verification file.");
+        return false;
+    }
+    return true;
+}
+}
 
 int main(int argc, char *argv[])
 {
@@ -69,18 +135,39 @@ int main(int argc, char *argv[])
     if (!authenticated)
         return 1;
 
-    // Ask where it needs to synchronize to and start file discovery
-    {
-        QSettings settings(QSettings::Format::IniFormat, QSettings::Scope::UserScope, "GSync");
-        const QString destination = QFileDialog::getExistingDirectory(nullptr,
-                                                                      QObject::tr("Choose directory where to sync to"),
-                                                                      settings.value("DestinationDirectory", QString()).toString());
-        if (destination.isEmpty())
+    QSettings settings(QSettings::Format::IniFormat, QSettings::Scope::UserScope, "GSync");
+    const QString previousDirectory = settings.value("DestinationDirectory").toString();
+    const bool previousEncryptionEnabled = settings.value("StorageEncrypted", false).toBool();
+    QString destination;
+    QString passphrase;
+    bool encryptionEnabled = false;
+    while (true) {
+        SyncSetupDialog setupDialog(
+            previousDirectory, previousEncryptionEnabled, Encryption::isAvailable());
+        if (setupDialog.exec() != QDialog::Accepted)
             return 1;
 
-        settings.setValue("DestinationDirectory", destination); // Save this for a next run.
-        sync.setBaseDir(destination);
+        destination = setupDialog.directory();
+        encryptionEnabled = setupDialog.encryptionEnabled();
+        passphrase = setupDialog.passphrase();
+        if (encryptionEnabled) {
+            QString error;
+            if (!verifyOrCreatePassphraseCheck(destination, passphrase, error)) {
+                QMessageBox::critical(nullptr, QObject::tr("Encrypted storage setup failed"), error);
+                continue;
+            }
+        }
+        break;
+    }
 
+    settings.setValue("DestinationDirectory", destination);
+    settings.setValue("StorageEncrypted", encryptionEnabled);
+    sync.setBaseDir(destination);
+    sync.setStorageOptions(encryptionEnabled ? StorageFormat::ENCRYPTED : StorageFormat::RAW,
+                           passphrase);
+
+    // Discover files in Google Drive.
+    {
         QProgressDialog dialog(QObject::tr("Found %1 files.").arg(0),
                                QObject::tr("Cancel"), 0, 0);
         dialog.setWindowTitle(QObject::tr("Discovering files in Google Drive"));
@@ -91,7 +178,7 @@ int main(int argc, char *argv[])
             dialog.accept();
         });
 
-        drive.startFileDiscovery(); // Start reading file list of the remote Google Drive
+        drive.startFileDiscovery();
 
         if (dialog.exec() == QProgressDialog::DialogCode::Rejected)
         {
@@ -120,22 +207,6 @@ int main(int argc, char *argv[])
             file.setPath(path);
 
             sync.add(file);
-        }
-    }
-
-    QMap<QString, SyncFile> syncFiles;
-    for (GoogleFileSync * file: sync.files())
-    {
-        const QString localPath = file->localFilePath();
-        qDebug() << "File:" << file->file().name() << file->file().id() << file->localFileDir() << localPath;
-        if (!localPath.isEmpty() && QFile::exists(file->localFilePath()))
-        {
-            SyncFile sf = SyncFile::fromFile(file->file());
-            syncFiles.insert(sf.fileId(), sf);
-
-            bool s = sf.store(localPath);
-            if (s)
-                QFile::remove(localPath);
         }
     }
 

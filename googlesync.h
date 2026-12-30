@@ -8,6 +8,7 @@
 #include "googledrive.h"
 #include "googlefile.h"
 #include "googlefilesync.h"
+#include "lib/src/storageformat.h"
 class GoogleSyncData;
 
 
@@ -20,6 +21,7 @@ public:
 
     void setBaseDir(const QString &baseDirectory);
     QString baseDir() const;
+    void setStorageOptions(StorageFormat storageFormat, const QString &passphrase = {});
 
     void add(GoogleFile &file);
 
@@ -54,6 +56,8 @@ private:
 
     GoogleDrive &m_drive;
     QString m_baseDir;
+    StorageFormat m_storageFormat = StorageFormat::RAW;
+    QString m_passphrase;
     QTimer m_statusCountTimer;
     QTimer m_analysisUpdateTimer;
 

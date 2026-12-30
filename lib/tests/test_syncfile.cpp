@@ -1,7 +1,9 @@
 #include <QtTest>
 #include "syncfile.h"
+#include "encryption.h"
 #include <QFile>
 #include <QJsonObject>
+#include <QTemporaryDir>
 
 class TestSyncFile : public QObject
 {
@@ -9,6 +11,7 @@ class TestSyncFile : public QObject
 
 private slots:
     void testFromFileAndRestore();
+    void testEncryptedStoreAndRestore();
 };
 
 void TestSyncFile::testFromFileAndRestore()
@@ -48,6 +51,40 @@ void TestSyncFile::testFromFileAndRestore()
     QFile::remove(tempSource);
     QFile::remove(tempSource + ".gsync");
     QFile::remove(restored);
+}
+
+void TestSyncFile::testEncryptedStoreAndRestore()
+{
+    if (!Encryption::isAvailable())
+        QSKIP("Encryption backend not available; skipping encrypted storage roundtrip test.");
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString sourcePath = directory.filePath("source.bin");
+    const QString archivePath = directory.filePath("encrypted.gsync");
+    const QString restoredPath = directory.filePath("restored.bin");
+    const QByteArray content("Encrypted GSync data\n");
+
+    QFile source(sourcePath);
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    QCOMPARE(source.write(content), content.size());
+    source.close();
+
+    SyncFile file("id-encrypted", "source.bin",
+                  QCryptographicHash::hash(content, QCryptographicHash::Md5).toHex(),
+                  QDateTime::currentDateTime(), StorageFormat::ENCRYPTED);
+    QVERIFY(file.store(sourcePath, archivePath, QStringLiteral("correct horse battery staple")));
+
+    SyncFile parsed = SyncFile::fromFile(archivePath);
+    QVERIFY(parsed.storageFormat() == StorageFormat::ENCRYPTED);
+    QVERIFY(parsed.restore(restoredPath, QStringLiteral("correct horse battery staple")));
+
+    QFile restored(restoredPath);
+    QVERIFY(restored.open(QIODevice::ReadOnly));
+    QCOMPARE(restored.readAll(), content);
+
+    const QString wrongPassphrasePath = directory.filePath("wrong-passphrase.bin");
+    QVERIFY(!parsed.restore(wrongPassphrasePath, QStringLiteral("incorrect passphrase")));
 }
 
 QTEST_MAIN(TestSyncFile)

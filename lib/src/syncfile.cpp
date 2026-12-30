@@ -13,7 +13,7 @@
 #include <QJsonObject>
 #include <QFileInfo>
 #include <QCryptographicHash>
-#include <QRandomGenerator>
+#include <QSaveFile>
 #ifdef HAVE_LIBSODIUM
 #include <sodium.h>
 #endif
@@ -163,7 +163,7 @@ SyncFile SyncFile::fromFile(const QString &file)
     return SyncFile(QString(), QString(), QString(), QDateTime(), StorageFormat::RAW);
 }
 
-bool SyncFile::restore(const QString &toFile)
+bool SyncFile::restore(const QString &toFile, const QString &passphrase)
 {
     if (d->gsyncPath.isEmpty()) {
         qWarning() << "No .gsync source path available for restore";
@@ -220,6 +220,13 @@ bool SyncFile::restore(const QString &toFile)
             return false;
         }
 
+        if (passphrase.isEmpty()) {
+            qWarning() << "A passphrase is required to restore encrypted storage.";
+            source.close();
+            destination.close();
+            return false;
+        }
+
         if (d->keyDerivationSalt.isEmpty()) {
             qWarning() << "Missing key derivation salt for encrypted file.";
             source.close();
@@ -227,9 +234,7 @@ bool SyncFile::restore(const QString &toFile)
             return false;
         }
 
-        // TODO: Prompt user for passphrase here. For now, using a placeholder.
-        qWarning() << "Using placeholder passphrase for decryption!";
-        decryptionKey = KeyManager::deriveKeyFromPassphrase(QStringLiteral("CHANGEME"), d->keyDerivationSalt, 32);
+        decryptionKey = KeyManager::deriveKeyFromPassphrase(passphrase, d->keyDerivationSalt, 32);
         if (decryptionKey.isEmpty()) {
             qWarning() << "Failed to derive decryption key.";
             source.close();
@@ -300,6 +305,11 @@ bool SyncFile::restore(const QString &toFile)
 
 bool SyncFile::store(const QString &fromFile)
 {
+    return store(fromFile, fromFile + ".gsync", {});
+}
+
+bool SyncFile::store(const QString &fromFile, const QString &toFile, const QString &passphrase)
+{
     // 1. Open the source file for reading
     QFile sourceFile(fromFile);
     if (!sourceFile.open(QIODevice::ReadOnly)) {
@@ -308,7 +318,7 @@ bool SyncFile::store(const QString &fromFile)
     }
 
     // 2. Open the destination file for writing (and truncate if it exists)
-    QFile destinationFile(fromFile + ".gsync");
+    QSaveFile destinationFile(toFile);
     if (!destinationFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         qWarning() << "Could not open destination file:" << destinationFile.errorString();
         sourceFile.close();
@@ -328,7 +338,14 @@ bool SyncFile::store(const QString &fromFile)
         if (!Encryption::isAvailable()) {
             qWarning() << "Encryption backend not available, cannot store file as encrypted.";
             sourceFile.close();
-            destinationFile.close();
+            destinationFile.cancelWriting();
+            return false;
+        }
+
+        if (passphrase.isEmpty()) {
+            qWarning() << "A passphrase is required to store encrypted data.";
+            sourceFile.close();
+            destinationFile.cancelWriting();
             return false;
         }
 
@@ -339,14 +356,15 @@ bool SyncFile::store(const QString &fromFile)
         if (sodium_init() < 0) {
             qWarning() << "libsodium could not be initialized for salt generation.";
             sourceFile.close();
-            destinationFile.close();
+            destinationFile.cancelWriting();
             return false;
         }
         randombytes_buf(salt.data(), salt.size());
 #else
-        qWarning() << "libsodium not available, generating weak random salt.";
-        for (qsizetype i = 0; i < salt.size(); ++i)
-            salt[i] = static_cast<char>(QRandomGenerator::global()->bounded(256));
+        qWarning() << "libsodium not available; encrypted storage is disabled.";
+        sourceFile.close();
+        destinationFile.cancelWriting();
+        return false;
 #endif
 
         d->keyDerivationSalt = salt;
@@ -359,21 +377,26 @@ bool SyncFile::store(const QString &fromFile)
         encryptionParamsObj["chunked"] = d->encryptionParams.chunked;
         header["encryptionParams"] = encryptionParamsObj;
 
-        // TODO: Prompt user for passphrase here. For now, using a placeholder.
-        qWarning() << "Using placeholder passphrase for encryption!";
-        encryptionKey = KeyManager::deriveKeyFromPassphrase(QStringLiteral("CHANGEME"), d->keyDerivationSalt, 32);
+        encryptionKey = KeyManager::deriveKeyFromPassphrase(passphrase, d->keyDerivationSalt, 32);
         if (encryptionKey.isEmpty()) {
             qWarning() << "Failed to derive encryption key.";
             sourceFile.close();
-            destinationFile.close();
+            destinationFile.cancelWriting();
             return false;
         }
     }
 
     // Write the header
     QJsonDocument doc(header);
-    destinationFile.write(doc.toJson(QJsonDocument::JsonFormat::Indented));
-    destinationFile.write("---END-OF-HEADER---\r\n");
+    const QByteArray headerBytes = doc.toJson(QJsonDocument::JsonFormat::Indented);
+    const QByteArray separator = "---END-OF-HEADER---\r\n";
+    if (destinationFile.write(headerBytes) != headerBytes.size()
+        || destinationFile.write(separator) != separator.size()) {
+        qWarning() << "Failed to write .gsync header:" << destinationFile.errorString();
+        sourceFile.close();
+        destinationFile.cancelWriting();
+        return false;
+    }
 
     // Define the buffer size (e.g., 8 KB)
     const int bufferSize = 8192;
@@ -384,7 +407,7 @@ bool SyncFile::store(const QString &fromFile)
         if (!Encryption::encryptStream(sourceFile, destinationFile, encryptionKey, d->encryptionParams)) {
             qWarning() << "Encryption failed during store.";
             sourceFile.close();
-            destinationFile.close();
+            destinationFile.cancelWriting();
             return false;
         }
     } else {
@@ -394,14 +417,14 @@ bool SyncFile::store(const QString &fromFile)
             if (buffer.isEmpty() && sourceFile.error() != QFile::NoError) {
                 qWarning() << "Error reading from source file:" << sourceFile.errorString();
                 sourceFile.close();
-                destinationFile.close();
+                destinationFile.cancelWriting();
                 return false;
             }
             qint64 bytesWritten = destinationFile.write(buffer);
             if (bytesWritten == -1 || bytesWritten != buffer.size()) {
                 qWarning() << "Error writing to destination file:" << destinationFile.errorString();
                 sourceFile.close();
-                destinationFile.close();
+                destinationFile.cancelWriting();
                 return false;
             }
         }
@@ -409,7 +432,11 @@ bool SyncFile::store(const QString &fromFile)
 
     // 5. Close files and return success
     sourceFile.close();
-    destinationFile.close();
+    if (!destinationFile.commit()) {
+        qWarning() << "Failed to commit .gsync file:" << destinationFile.errorString();
+        return false;
+    }
+    d->gsyncPath = toFile;
     qDebug() << "File successfully stored as" << toString(d->storageFormat);
     return true;
 }

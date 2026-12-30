@@ -88,13 +88,14 @@ public Q_SLOTS:
      * @return true on success, false on error.
      */
     bool store(const QString &fromFile);
+    bool store(const QString &fromFile, const QString &toFile, const QString &passphrase);
 
     /**
      * @brief Restore the SyncFile's data from a *.gsync file into a given file path.
      * @param toFile The destination file path where the data will be restored.
      * @return true on success, false on error.
      */
-    bool restore(const QString &toFile);
+    bool restore(const QString &toFile, const QString &passphrase = {});
 
 signals:
 

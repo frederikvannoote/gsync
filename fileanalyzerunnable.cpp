@@ -1,6 +1,8 @@
 #include "fileanalyzerunnable.h"
 #include "googlefilesync.h"
 #include "googlesyncdata.h"
+#include "lib/src/syncfile.h"
+#include <QFile>
 #include <QDebug>
 #include <QMutexLocker>
 
@@ -28,8 +30,27 @@ void FileAnalyzeRunnable::run()
         }
 
         queueUpdate({FileAnalysisUpdate::Started, request.syncItem, false});
-        const QString localMd5Sum = GoogleFileSync::calculateMd5Sum(request.localFilePath);
-        const bool needsSync = request.expectedMd5Sum != localMd5Sum;
+        bool needsSync = false;
+        if (request.storageFormat == StorageFormat::ENCRYPTED) {
+            if (!QFile::exists(request.archiveFilePath)) {
+                needsSync = true;
+            } else {
+                const SyncFile storedFile = SyncFile::fromFile(request.archiveFilePath);
+                needsSync = storedFile.fileId() != request.expectedFileId
+                    || storedFile.md5Sum() != request.expectedMd5Sum
+                    || storedFile.storageFormat() != StorageFormat::ENCRYPTED
+                    || QFile::exists(request.localFilePath);
+            }
+        } else {
+            const QString localMd5Sum = GoogleFileSync::calculateMd5Sum(request.localFilePath);
+            needsSync = request.expectedMd5Sum != localMd5Sum;
+            if (QFile::exists(request.archiveFilePath)) {
+                const SyncFile storedFile = SyncFile::fromFile(request.archiveFilePath);
+                if (storedFile.fileId() == request.expectedFileId
+                    && storedFile.storageFormat() != StorageFormat::RAW)
+                    needsSync = true;
+            }
+        }
         if (needsSync)
             qInfo() << request.localFilePath << "is out of sync to the file on Google Drive. It does need to be synced.";
         else
