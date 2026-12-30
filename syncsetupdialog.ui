@@ -25,6 +25,14 @@
   <layout class="QVBoxLayout" name="mainLayout">
    <item>
     <widget class="QLabel" name="introLabel">
+     <property name="font">
+      <font>
+       <pointsize>11</pointsize>
+      </font>
+     </property>
+     <property name="styleSheet">
+      <string notr="true">color: #364152;</string>
+     </property>
      <property name="text">
       <string>Choose where files are synchronized and how they are stored on this computer.</string>
      </property>
@@ -98,13 +106,25 @@
        </widget>
       </item>
       <item>
-       <widget class="QLabel" name="unencryptedDescription">
-        <property name="text">
-         <string>Files remain in their normal, directly usable format.</string>
-        </property>
-        <property name="wordWrap">
-         <bool>true</bool>
-        </property>
+       <widget class="QWidget" name="widget" native="true">
+        <layout class="QVBoxLayout" name="verticalLayout">
+         <property name="leftMargin">
+          <number>30</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="unencryptedDescription">
+           <property name="styleSheet">
+            <string notr="true">color: #687386; font-size: 9pt;</string>
+           </property>
+           <property name="text">
+            <string>Files remain in their normal, directly usable format.</string>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </widget>
       </item>
       <item>
@@ -115,62 +135,77 @@
        </widget>
       </item>
       <item>
-       <widget class="QLabel" name="encryptedDescription">
-        <property name="text">
-         <string>File contents are encrypted in .gsync containers and are not directly openable. File names and sync metadata remain visible. Downloads are temporarily staged in plaintext before encryption.</string>
-        </property>
-        <property name="wordWrap">
-         <bool>true</bool>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <layout class="QFormLayout" name="passphraseForm">
-        <item row="0" column="0">
-         <widget class="QLabel" name="passphraseLabel">
-          <property name="text">
-           <string>Passphrase:</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="1">
-         <widget class="QLineEdit" name="passphraseEdit">
-          <property name="echoMode">
-           <enum>QLineEdit::EchoMode::Password</enum>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="0">
-         <widget class="QLabel" name="confirmPassphraseLabel">
-          <property name="text">
-           <string>Confirm passphrase:</string>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="1">
-         <widget class="QLineEdit" name="confirmPassphraseEdit">
-          <property name="echoMode">
-           <enum>QLineEdit::EchoMode::Password</enum>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </item>
-      <item>
-       <widget class="QCheckBox" name="showPassphraseCheckBox">
-        <property name="text">
-         <string>Show passphrase</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QLabel" name="storageNoteLabel">
-        <property name="text">
-         <string>The passphrase is not saved. If you forget it, encrypted files cannot be recovered.</string>
-        </property>
-        <property name="wordWrap">
-         <bool>true</bool>
-        </property>
+       <widget class="QWidget" name="widget_2" native="true">
+        <layout class="QVBoxLayout" name="verticalLayout_2">
+         <property name="leftMargin">
+          <number>30</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="encryptedDescription">
+           <property name="styleSheet">
+            <string notr="true">color: #687386; font-size: 9pt;</string>
+           </property>
+           <property name="text">
+            <string>File contents are encrypted in .gsync containers and are not directly openable. File names and sync metadata remain visible. Downloads are temporarily staged in plaintext before encryption.</string>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <layout class="QFormLayout" name="passphraseForm">
+           <item row="0" column="0">
+            <widget class="QLabel" name="passphraseLabel">
+             <property name="text">
+              <string>Passphrase:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="0" column="1">
+            <widget class="QLineEdit" name="passphraseEdit">
+             <property name="echoMode">
+              <enum>QLineEdit::EchoMode::Password</enum>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="0">
+            <widget class="QLabel" name="confirmPassphraseLabel">
+             <property name="text">
+              <string>Confirm passphrase:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="1" column="1">
+            <widget class="QLineEdit" name="confirmPassphraseEdit">
+             <property name="echoMode">
+              <enum>QLineEdit::EchoMode::Password</enum>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="1">
+            <widget class="QCheckBox" name="showPassphraseCheckBox">
+             <property name="text">
+              <string>Show passphrase</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QLabel" name="storageNoteLabel">
+           <property name="styleSheet">
+            <string notr="true">color: #687386; font-size: 9pt;</string>
+           </property>
+           <property name="text">
+            <string>The passphrase is not saved. If you forget it, encrypted files cannot be recovered.</string>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </widget>
       </item>
      </layout>
