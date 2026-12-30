@@ -8,6 +8,8 @@
 #include "statusfilterproxymodel.h"
 #include "progressdelegate.h"
 #include <QFileDialog>
+#include <QHeaderView>
+#include <QLabel>
 #include <QLineEdit>
 #include <QToolBar>
 
@@ -60,6 +62,21 @@ MainWindow::MainWindow(GoogleAuthenticator &authenticator,
     ui->tableView->setModel(proxyModel);
     ui->tableView->setItemDelegateForColumn(GoogleFileSyncModel::Progress, new ProgressDelegate(ui->tableView));
     ui->tableView->setSortingEnabled(true);
+    ui->tableView->setAlternatingRowColors(true);
+    ui->tableView->setShowGrid(false);
+    ui->tableView->setTextElideMode(Qt::ElideMiddle);
+    ui->tableView->setWordWrap(false);
+    ui->tableView->verticalHeader()->setVisible(false);
+    ui->tableView->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    ui->tableView->verticalHeader()->setDefaultSectionSize(34);
+
+    QHeaderView *header = ui->tableView->horizontalHeader();
+    header->setHighlightSections(false);
+    header->setSectionResizeMode(GoogleFileSyncModel::Name, QHeaderView::Interactive);
+    header->resizeSection(GoogleFileSyncModel::Name, 280);
+    header->setSectionResizeMode(GoogleFileSyncModel::Path, QHeaderView::Stretch);
+    header->setSectionResizeMode(GoogleFileSyncModel::Progress, QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(GoogleFileSyncModel::Status, QHeaderView::ResizeToContents);
 
     connect(&sync, &GoogleSync::numberOfFilesChanged, this, [this](int files) {
         m_pSyncedFiles->setMaximum(files);
@@ -97,6 +114,21 @@ void MainWindow::createStatusBar()
 void MainWindow::createToolBar(StatusFilterProxyModel *proxyModel)
 {
     QToolBar *toolBar = addToolBar(tr("Filters"));
+
+    QLabel *statusFilterLabel = new QLabel(tr("Status:"), toolBar);
+    statusFilterLabel->setContentsMargins(4, 0, 0, 0);
+    toolBar->addWidget(statusFilterLabel);
+
+    ui->actionShowFilesWithUnknownStatus->setToolTip(
+        tr("Include files that have not yet been analyzed."));
+    ui->actionShowBeingAnalyzed->setToolTip(
+        tr("Include files currently being checked."));
+    ui->actionShowOutOfSyncFiles->setToolTip(
+        tr("Include files that need to be synchronized."));
+    ui->actionShowSyncingFiles->setToolTip(
+        tr("Include files currently being synchronized."));
+    ui->actionShowInSyncFiles->setToolTip(
+        tr("Include files that are already synchronized."));
 
     toolBar->addAction(ui->actionShowFilesWithUnknownStatus);
     toolBar->addAction(ui->actionShowBeingAnalyzed);
