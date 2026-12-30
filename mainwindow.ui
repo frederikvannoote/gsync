@@ -13,6 +13,9 @@
   <property name="windowTitle">
    <string>Synchronize your Google Drive</string>
   </property>
+  <property name="windowIcon">
+   <iconset theme="QIcon::ThemeIcon::SyncSynchronizing"/>
+  </property>
   <widget class="QWidget" name="centralwidget">
    <layout class="QVBoxLayout" name="verticalLayout">
     <item>
@@ -26,7 +29,7 @@
      <x>0</x>
      <y>0</y>
      <width>800</width>
-     <height>22</height>
+     <height>33</height>
     </rect>
    </property>
    <widget class="QMenu" name="menuFilters">

@@ -16,12 +16,17 @@ class GoogleSync : public QObject
 {
     Q_OBJECT
 public:
+    static constexpr int MinimumParallelSyncs = 1;
+    static constexpr int MaximumParallelSyncs = 10;
+
     explicit GoogleSync(GoogleDrive &drive, int maxRunningSyncs = 10, QObject *parent = nullptr);
     virtual ~GoogleSync();
 
     void setBaseDir(const QString &baseDirectory);
     QString baseDir() const;
     void setStorageOptions(StorageFormat storageFormat, const QString &passphrase = {});
+    void setMaxRunningSyncs(int maxRunningSyncs);
+    int maxRunningSyncs() const;
 
     void add(GoogleFile &file);
 
@@ -76,5 +81,6 @@ private:
     int m_queuedOutOfSyncItems;
     int m_queuedSyncedItems;
     int m_runningSyncs;
-    const int m_maxRunningSyncs;
+    int m_maxRunningSyncs;
+    bool m_started;
 };

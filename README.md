@@ -13,6 +13,10 @@ are not directly openable by other applications. Enter the same passphrase on
 each launch and keep it safe: it cannot be recovered. The encryption option is
 available only in builds that include libsodium.
 
+Use the **Parallel** slider in the main window toolbar to control how many files
+sync at once (1–10). The setting is saved, takes effect immediately, and does
+not cancel transfers that are already running when you lower the limit.
+
 Encrypted containers still expose file names and sync metadata. Downloads are
 temporarily staged in plaintext before they are encrypted. Changing the storage
 mode may replace local synced files with copies from Google Drive; local-only

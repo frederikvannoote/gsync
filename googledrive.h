@@ -36,6 +36,7 @@ public Q_SLOTS:
 Q_SIGNALS:
     void fileDiscoveryStarted();
     void fileDiscoveryStopped();
+    void fileDiscoveryFailed(const QString &message);
 
 private slots:
     //! @brief Sends an authenticated GET request to the Google Drive API to list files.

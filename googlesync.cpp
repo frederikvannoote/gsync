@@ -21,7 +21,8 @@ GoogleSync::GoogleSync(GoogleDrive &drive, int maxRunningSyncs, QObject *parent)
     , m_queuedOutOfSyncItems(0)
     , m_queuedSyncedItems(0)
     , m_runningSyncs(0)
-    , m_maxRunningSyncs(maxRunningSyncs)
+    , m_maxRunningSyncs(qBound(MinimumParallelSyncs, maxRunningSyncs, MaximumParallelSyncs))
+    , m_started(false)
 {
     m_analysisData->m_keepRunning = true;
     m_statusCountTimer.setSingleShot(true);
@@ -74,6 +75,23 @@ void GoogleSync::setStorageOptions(StorageFormat storageFormat, const QString &p
     m_passphrase = passphrase;
 }
 
+void GoogleSync::setMaxRunningSyncs(int maxRunningSyncs)
+{
+    const int boundedMax = qBound(MinimumParallelSyncs, maxRunningSyncs, MaximumParallelSyncs);
+    if (m_maxRunningSyncs == boundedMax)
+        return;
+
+    const bool increased = boundedMax > m_maxRunningSyncs;
+    m_maxRunningSyncs = boundedMax;
+    if (m_started && increased && !m_syncQueue.isEmpty())
+        startNextSync();
+}
+
+int GoogleSync::maxRunningSyncs() const
+{
+    return m_maxRunningSyncs;
+}
+
 void GoogleSync::add(GoogleFile &file)
 {
     GoogleFileSync *fs = new GoogleFileSync(
@@ -111,6 +129,7 @@ int GoogleSync::runningSyncs() const
 
 void GoogleSync::start()
 {
+    m_started = true;
     m_numberOfItems = m_syncQueue.count();
     Q_EMIT numberOfFilesChanged(m_numberOfItems);
     Q_EMIT started();
@@ -157,7 +176,7 @@ void GoogleSync::startNextSync()
 
     scheduleStatusCounts();
 
-    if (m_syncQueue.isEmpty())
+    if (m_syncQueue.isEmpty() && m_runningSyncs == 0)
         Q_EMIT completed();
 }
 
@@ -273,4 +292,6 @@ void GoogleSync::onComplete()
 
     if (!m_syncQueue.isEmpty())
         QTimer::singleShot(1, this, &GoogleSync::startNextSync);
+    else if (m_runningSyncs == 0)
+        Q_EMIT completed();
 }

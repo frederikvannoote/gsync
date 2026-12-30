@@ -19,6 +19,9 @@
   <property name="windowTitle">
    <string>Set up GSync</string>
   </property>
+  <property name="windowIcon">
+   <iconset theme="QIcon::ThemeIcon::SyncSynchronizing"/>
+  </property>
   <layout class="QVBoxLayout" name="mainLayout">
    <item>
     <widget class="QLabel" name="introLabel">
@@ -225,6 +228,9 @@
       <widget class="QPushButton" name="startSyncButton">
        <property name="text">
         <string>Start sync</string>
+       </property>
+       <property name="icon">
+        <iconset theme="QIcon::ThemeIcon::MediaPlaybackStart"/>
        </property>
        <property name="default">
         <bool>true</bool>

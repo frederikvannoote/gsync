@@ -70,6 +70,9 @@ GoogleFileDownload* GoogleDrive::download(GoogleFile &file)
 
 void GoogleDrive::retrieveFiles(const QString &pageToken)
 {
+    if (!m_fileDiscoveryBusy)
+        return;
+
     qDebug() << "GoogleDrive client attempting to list files...";
 
     // The Drive API endpoint for listing files
@@ -90,6 +93,8 @@ void GoogleDrive::retrieveFiles(const QString &pageToken)
     QString token = m_authenticator.token();
     if (token.isEmpty()) {
         qCritical() << "Access token is empty! Cannot list files.";
+        Q_EMIT fileDiscoveryFailed(QStringLiteral("Google Drive authentication returned an empty access token."));
+        stopFileDiscovery();
         return;
     }
     request.setRawHeader("Authorization", QString("Bearer %1").arg(token).toUtf8());
@@ -103,17 +108,32 @@ void GoogleDrive::onFileListReplyFinished(QNetworkReply *reply)
 {
     if (reply->property("RequestType").toString() == "FileList") {
         if (reply->error() != QNetworkReply::NoError) {
+            const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            QString errorMessage = reply->errorString();
+            if (httpStatus > 0)
+                errorMessage += QStringLiteral(" (HTTP %1)").arg(httpStatus);
             qCritical() << "\n--- Drive API Request Failed ---";
             qCritical() << "Error:" << reply->errorString();
             qCritical() << "Network error code:" << reply->error();
-            qCritical() << "HTTP status:" << reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            qCritical() << "HTTP status:" << httpStatus;
             qCritical() << "URL:" << reply->url();
             qCritical() << "Response Body:" << reply->readAll();
             qCritical() << "------------------------------\n";
+            Q_EMIT fileDiscoveryFailed(errorMessage);
             stopFileDiscovery();
         } else {
             QByteArray responseData = reply->readAll();
             QJsonDocument doc = QJsonDocument::fromJson(responseData);
+            if (!doc.isObject() || !doc.object().value(QStringLiteral("files")).isArray()) {
+                qWarning() << "Google Drive returned an invalid file-list response:"
+                           << responseData;
+                Q_EMIT fileDiscoveryFailed(
+                    QStringLiteral("Google Drive returned an invalid file-list response."));
+                stopFileDiscovery();
+                reply->deleteLater();
+                return;
+            }
+
             QJsonObject root = doc.object();
 
             qDebug() << "\n--- Drive File List Received Successfully ---";
@@ -122,59 +142,53 @@ void GoogleDrive::onFileListReplyFinished(QNetworkReply *reply)
             static int a = 0;
             a++;
 
-            if (m_fileDiscoveryBusy && root.contains("nextPageToken"))
-            {
-                const QString nextPageToken = root["nextPageToken"].toString();
-                QTimer::singleShot(1, this, [this, nextPageToken]() {
-                    retrieveFiles(nextPageToken);
-                });
-            }
-            else
-            {
-                qInfo() << "File discovery is complete.";
-                stopFileDiscovery();
-            }
+            QJsonArray files = root["files"].toArray();
+            qDebug() << "Total files listed (up to 10):" << files.size();
 
-            if (root.contains("files") && root["files"].isArray()) {
-                QJsonArray files = root["files"].toArray();
-                qDebug() << "Total files listed (up to 10):" << files.size();
-
-                for (const QJsonValue &value : files) {
-                    QJsonObject file = value.toObject();
-                    QString parentId;
-                    QStringList parents;
-                    if (file.contains("parents") && file["parents"].isArray()) {
-                        QJsonArray parentsArray = file["parents"].toArray();
-                        if (!parentsArray.isEmpty()) {
-                            // Files can have multiple parents; we use the first one for simplicity
-                            parentId = parentsArray.first().toString();
-                            for (const auto& element: parentsArray) {
-                                parents.append(element.toVariant().toString());
-                            }
+            for (const QJsonValue &value : files) {
+                QJsonObject file = value.toObject();
+                QString parentId;
+                QStringList parents;
+                if (file.contains("parents") && file["parents"].isArray()) {
+                    QJsonArray parentsArray = file["parents"].toArray();
+                    if (!parentsArray.isEmpty()) {
+                        // Files can have multiple parents; we use the first one for simplicity
+                        parentId = parentsArray.first().toString();
+                        for (const auto& element: parentsArray) {
+                            parents.append(element.toVariant().toString());
                         }
                     }
-
-                    const QString id = file["id"].toString();
-                    const QString name = file["name"].toString();
-                    const QString md5Sum = file["md5Checksum"].toString();
-                    const QString mimeType = file["mimeType"].toString();
-                    const int size = file["size"].toInt();
-                    const QDateTime lastModified = QDateTime::fromString(file["modifiedTime"].toString(), Qt::ISODate);
-
-                    GoogleFile gf(id, name, md5Sum, parents, mimeType, lastModified, size);
-                    m_files.add(gf);
-
-                    qDebug() << "  - Name:" << name
-                             << "| ID:" << id
-                             << "| Type:" << mimeType
-                             << "| Size:" << size
-                             << "| MD5Checksum:" << md5Sum
-                             << "| Parent:" << parentId
-                             << "| Last modified:" << lastModified;
                 }
-            } else {
-                qWarning() << "Response did not contain the 'files' array. Raw response:";
-                qWarning() << responseData;
+
+                const QString id = file["id"].toString();
+                const QString name = file["name"].toString();
+                const QString md5Sum = file["md5Checksum"].toString();
+                const QString mimeType = file["mimeType"].toString();
+                const int size = file["size"].toInt();
+                const QDateTime lastModified = QDateTime::fromString(file["modifiedTime"].toString(), Qt::ISODate);
+
+                GoogleFile gf(id, name, md5Sum, parents, mimeType, lastModified, size);
+                m_files.add(gf);
+
+                qDebug() << "  - Name:" << name
+                         << "| ID:" << id
+                         << "| Type:" << mimeType
+                         << "| Size:" << size
+                         << "| MD5Checksum:" << md5Sum
+                         << "| Parent:" << parentId
+                         << "| Last modified:" << lastModified;
+            }
+
+            if (m_fileDiscoveryBusy) {
+                const QString nextPageToken = root.value("nextPageToken").toString();
+                if (!nextPageToken.isEmpty()) {
+                    QTimer::singleShot(1, this, [this, nextPageToken]() {
+                        retrieveFiles(nextPageToken);
+                    });
+                } else {
+                    qInfo() << "File discovery is complete.";
+                    stopFileDiscovery();
+                }
             }
         }
         reply->deleteLater();

@@ -17,6 +17,8 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QSettings>
+#include <QSlider>
 #include <QToolBar>
 #include <QUrl>
 
@@ -82,7 +84,8 @@ MainWindow::MainWindow(GoogleAuthenticator &authenticator,
     header->setSectionResizeMode(GoogleFileSyncModel::Name, QHeaderView::Interactive);
     header->resizeSection(GoogleFileSyncModel::Name, 280);
     header->setSectionResizeMode(GoogleFileSyncModel::Path, QHeaderView::Stretch);
-    header->setSectionResizeMode(GoogleFileSyncModel::Progress, QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(GoogleFileSyncModel::Progress, QHeaderView::Interactive);
+    header->resizeSection(GoogleFileSyncModel::Progress, 180);
     header->setSectionResizeMode(GoogleFileSyncModel::Status, QHeaderView::ResizeToContents);
 
     ui->tableView->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -154,6 +157,11 @@ void MainWindow::createToolBar(StatusFilterProxyModel *proxyModel)
 {
     QToolBar *toolBar = addToolBar(tr("Filters"));
 
+    QSettings settings(QSettings::Format::IniFormat, QSettings::Scope::UserScope, "GSync");
+    const int savedMaxRunningSyncs =
+        settings.value("MaxRunningSyncs", m_sync.maxRunningSyncs()).toInt();
+    m_sync.setMaxRunningSyncs(savedMaxRunningSyncs);
+
     QLabel *statusFilterLabel = new QLabel(tr("Status:"), toolBar);
     statusFilterLabel->setContentsMargins(4, 0, 0, 0);
     toolBar->addWidget(statusFilterLabel);
@@ -185,4 +193,31 @@ void MainWindow::createToolBar(StatusFilterProxyModel *proxyModel)
     toolBar->addWidget(searchBox);
     connect(searchBox, &QLineEdit::textChanged,
             proxyModel, &StatusFilterProxyModel::setSearchText);
+
+    toolBar->addSeparator();
+    QLabel *parallelSyncLabel = new QLabel(tr("Parallel:"), toolBar);
+    toolBar->addWidget(parallelSyncLabel);
+
+    QSlider *parallelSyncSlider = new QSlider(Qt::Horizontal, toolBar);
+    parallelSyncSlider->setRange(GoogleSync::MinimumParallelSyncs,
+                                 GoogleSync::MaximumParallelSyncs);
+    parallelSyncSlider->setValue(m_sync.maxRunningSyncs());
+    parallelSyncSlider->setFixedWidth(100);
+    parallelSyncSlider->setToolTip(
+        tr("Maximum number of files syncing at once. Changes take effect immediately."));
+    parallelSyncSlider->setAccessibleName(tr("Maximum parallel file syncs"));
+    toolBar->addWidget(parallelSyncSlider);
+
+    QLabel *parallelSyncValue = new QLabel(QString::number(m_sync.maxRunningSyncs()), toolBar);
+    parallelSyncValue->setMinimumWidth(18);
+    parallelSyncValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    toolBar->addWidget(parallelSyncValue);
+
+    connect(parallelSyncSlider, &QSlider::valueChanged, this, [this, parallelSyncValue](int value) {
+        parallelSyncValue->setText(QString::number(value));
+        m_sync.setMaxRunningSyncs(value);
+
+        QSettings settings(QSettings::Format::IniFormat, QSettings::Scope::UserScope, "GSync");
+        settings.setValue("MaxRunningSyncs", value);
+    });
 }

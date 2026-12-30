@@ -8,11 +8,11 @@
 #include <QTranslator>
 #include <QMessageBox>
 #include <QFile>
-#include <QProgressDialog>
 #include <QSettings>
 #include <QEventLoop>
 #include <QTemporaryFile>
 #include "encryption.h"
+#include "drivediscoverydialog.h"
 #include "googleauthenticator.h"
 #include "googledrive.h"
 #include "googlefilelist.h"
@@ -168,23 +168,10 @@ int main(int argc, char *argv[])
 
     // Discover files in Google Drive.
     {
-        QProgressDialog dialog(QObject::tr("Found %1 files.").arg(0),
-                               QObject::tr("Cancel"), 0, 0);
-        dialog.setWindowTitle(QObject::tr("Discovering files in Google Drive"));
-        QObject::connect(&files, &GoogleFileList::countChanged, &dialog, [&dialog](int count) {
-            dialog.setLabelText(QObject::tr("Found %1 files.").arg(count));
-        });
-        QObject::connect(&drive, &GoogleDrive::fileDiscoveryStopped, &dialog, [&dialog]() {
-            dialog.accept();
-        });
-
+        DriveDiscoveryDialog dialog(drive, files);
         drive.startFileDiscovery();
-
-        if (dialog.exec() == QProgressDialog::DialogCode::Rejected)
-        {
-            drive.stopFileDiscovery();
-            return 2;
-        }
+        if (dialog.exec() != QDialog::Accepted)
+            return dialog.wasCancelled() ? 2 : 1;
     }
 
     // Prepare file synchronization
