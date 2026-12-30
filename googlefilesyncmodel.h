@@ -23,7 +23,8 @@ public:
         FileIdRole = Qt::UserRole + 1,
         RawSizeRole, // Raw qint64 size for logic/sorting
         RawProgressRole, // Raw integer percentage (0-100) for the progress bar delegate
-        RawStatusRole
+        RawStatusRole,
+        StorageFilePathRole
     };
 
     // Define the columns available in the table view using an enum for clarity

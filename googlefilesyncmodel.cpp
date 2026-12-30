@@ -154,6 +154,8 @@ QVariant GoogleFileSyncModel::data(const QModelIndex &index, int role) const
         if (index.column() == Columns::Status)
             return fs->state(); // Returns the int value of the GoogleFileSync::State enum
         break;
+    case CustomRoles::StorageFilePathRole:
+        return fs->storageFilePath();
     }
 
     return QVariant();

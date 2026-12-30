@@ -7,11 +7,18 @@
 #include "googlefilesyncmodel.h"
 #include "statusfilterproxymodel.h"
 #include "progressdelegate.h"
+#include <QApplication>
+#include <QClipboard>
+#include <QDesktopServices>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
 #include <QToolBar>
+#include <QUrl>
 
 
 MainWindow::MainWindow(GoogleAuthenticator &authenticator,
@@ -77,6 +84,38 @@ MainWindow::MainWindow(GoogleAuthenticator &authenticator,
     header->setSectionResizeMode(GoogleFileSyncModel::Path, QHeaderView::Stretch);
     header->setSectionResizeMode(GoogleFileSyncModel::Progress, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(GoogleFileSyncModel::Status, QHeaderView::ResizeToContents);
+
+    ui->tableView->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->tableView, &QWidget::customContextMenuRequested, this,
+            [this](const QPoint &position) {
+        const QModelIndex clickedIndex = ui->tableView->indexAt(position);
+        if (!clickedIndex.isValid())
+            return;
+
+        const QModelIndex nameIndex =
+            clickedIndex.sibling(clickedIndex.row(), GoogleFileSyncModel::Name);
+        const QString storagePath =
+            nameIndex.data(GoogleFileSyncModel::StorageFilePathRole).toString();
+        if (storagePath.isEmpty())
+            return;
+
+        const QString directory = QFileInfo(storagePath).absolutePath();
+        QMenu menu(this);
+        QAction *copyPathAction = menu.addAction(tr("Copy local path"));
+        QAction *openFolderAction = menu.addAction(tr("Open containing folder"));
+        openFolderAction->setEnabled(QFileInfo(directory).isDir());
+
+        QAction *selectedAction =
+            menu.exec(ui->tableView->viewport()->mapToGlobal(position));
+        if (selectedAction == copyPathAction) {
+            QApplication::clipboard()->setText(storagePath);
+        } else if (selectedAction == openFolderAction
+                   && !QDesktopServices::openUrl(QUrl::fromLocalFile(directory))) {
+            QMessageBox::warning(
+                this, tr("Could not open folder"),
+                tr("Could not open the folder:\n%1").arg(directory));
+        }
+    });
 
     connect(&sync, &GoogleSync::numberOfFilesChanged, this, [this](int files) {
         m_pSyncedFiles->setMaximum(files);
