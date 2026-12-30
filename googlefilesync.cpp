@@ -44,6 +44,21 @@ bool copyFileAtomically(const QString &sourcePath, const QString &destinationPat
     }
     return true;
 }
+
+bool removePlaintextFile(const QString &path, QString &error)
+{
+    QFile plaintext(path);
+    if (!plaintext.exists() || plaintext.remove())
+        return true;
+
+    QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::WriteOwner);
+    if (plaintext.remove())
+        return true;
+
+    error = QStringLiteral("Could not remove plaintext file '%1': %2")
+                .arg(path, plaintext.errorString());
+    return false;
+}
 }
 
 GoogleFileSync::GoogleFileSync(GoogleDrive &drive,
@@ -223,9 +238,9 @@ void GoogleFileSync::onDownloadComplete()
 
         QMetaObject::invokeMethod(this, [this, success, error, localFilePath, archiveFilePath, file, storageFormat]() mutable {
             if (success && storageFormat == StorageFormat::ENCRYPTED
-                && QFile::exists(localFilePath) && !QFile::remove(localFilePath)) {
+                && !removePlaintextFile(localFilePath, error)) {
                 success = false;
-                error = QStringLiteral("Encrypted copy was stored, but the original plaintext file could not be removed.");
+                qCritical() << "Encrypted copy was stored, but plaintext remains:" << error;
             }
             if (success && storageFormat == StorageFormat::RAW) {
                 SyncFile oldArchive = SyncFile::fromFile(archiveFilePath);
@@ -258,7 +273,7 @@ void GoogleFileSync::onFileCopyFinished(bool success, const QString &error)
 
     if (!success)
     {
-        qCritical() << "Failed to copy downloaded file to" << localFilePath() << ":" << error;
+        qCritical() << "Failed to store downloaded file at" << localFilePath() << ":" << error;
         delete m_pDownload;
         m_pDownload = nullptr;
         setState(State::OUTOFSYNC);
