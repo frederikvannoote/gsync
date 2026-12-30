@@ -75,6 +75,7 @@ private:
     QHash<GoogleFileSync*, int> m_rowForFile;
     QHash<GoogleFileSync*, int> m_pendingChanges;
     QHash<QString, QIcon> m_fileIconsBySuffix;
+    QHash<int, QIcon> m_statusIcons;
     QFileIconProvider m_fileIconProvider;
     QTimer m_pendingChangesTimer;
 };

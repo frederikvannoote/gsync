@@ -3,11 +3,38 @@
 #include <QColor>
 #include <QFileInfo>
 #include <QMap>
+#include <QPainter>
+#include <QPixmap>
 
+namespace {
+QIcon createStatusIcon(const QColor &color)
+{
+    QPixmap pixmap(16, 16);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(color.darker(125));
+    painter.setBrush(color);
+    painter.drawEllipse(QRect(3, 3, 10, 10));
+    return QIcon(pixmap);
+}
+}
 
 GoogleFileSyncModel::GoogleFileSyncModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
+    m_statusIcons.insert(static_cast<int>(GoogleFileSync::UNKNOWN),
+                         createStatusIcon(QColor("#858C99")));
+    m_statusIcons.insert(static_cast<int>(GoogleFileSync::ANALYZING),
+                         createStatusIcon(QColor("#3978C5")));
+    m_statusIcons.insert(static_cast<int>(GoogleFileSync::OUTOFSYNC),
+                         createStatusIcon(QColor("#D58A16")));
+    m_statusIcons.insert(static_cast<int>(GoogleFileSync::SYNCING),
+                         createStatusIcon(QColor("#3978C5")));
+    m_statusIcons.insert(static_cast<int>(GoogleFileSync::SYNCED),
+                         createStatusIcon(QColor("#31945C")));
+
     m_pendingChangesTimer.setSingleShot(true);
     m_pendingChangesTimer.setInterval(16);
     connect(&m_pendingChangesTimer, &QTimer::timeout,
@@ -75,6 +102,8 @@ QVariant GoogleFileSyncModel::data(const QModelIndex &index, int role) const
     case Qt::DecorationRole:
         if (index.column() == Columns::Name)
             return m_fileIconsBySuffix.value(QFileInfo(fs->file().name()).suffix().toLower());
+        if (index.column() == Columns::Status)
+            return m_statusIcons.value(static_cast<int>(fs->state()));
         break;
     case Qt::DisplayRole:
     case Qt::EditRole: // Allow proxy model to read this role for sorting/filtering
@@ -277,7 +306,8 @@ void GoogleFileSyncModel::flushPendingChanges()
         {
             emit dataChanged(index(first, Columns::Status),
                              index(last, Columns::Status),
-                             {Qt::DisplayRole, Qt::ForegroundRole, CustomRoles::RawStatusRole});
+                             {Qt::DisplayRole, Qt::DecorationRole, Qt::ForegroundRole,
+                              CustomRoles::RawStatusRole});
         }
     };
 
