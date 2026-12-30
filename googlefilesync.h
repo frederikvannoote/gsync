@@ -49,6 +49,7 @@ public:
 public Q_SLOTS:
     void applyAnalysisResult(bool needsSync);
     void synchronize();
+    void abort(bool wasRunning);
 
 Q_SIGNALS:
     void started();
@@ -74,6 +75,7 @@ private:
     State m_state;
     int m_progress;
     bool m_syncRequested;
+    bool m_aborted;
 
     GoogleFileDownload *m_pDownload;
     QThread *m_copyThread;

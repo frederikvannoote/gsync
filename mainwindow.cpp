@@ -189,13 +189,40 @@ void MainWindow::closeEvent(QCloseEvent *event)
     confirmation.setIcon(QMessageBox::Question);
     confirmation.setWindowTitle(tr("Syncs are still in progress"));
     confirmation.setText(
-        tr("%1 file syncs are running or queued. Wait for them to finish before closing?")
+        tr("%1 file syncs are running or queued. You can wait for them to finish, abort them and quit, or keep the app open. Aborted downloads are discarded; any file already being finalized will be allowed to finish.")
             .arg(pendingSyncs));
     QPushButton *waitButton = confirmation.addButton(
         tr("Wait for syncs"), QMessageBox::AcceptRole);
-    confirmation.addButton(tr("Keep app open"), QMessageBox::RejectRole);
-    confirmation.setDefaultButton(waitButton);
+    QPushButton *abortButton = confirmation.addButton(
+        tr("Abort syncs and quit"), QMessageBox::DestructiveRole);
+    QPushButton *keepOpenButton = confirmation.addButton(
+        tr("Keep app open"), QMessageBox::RejectRole);
+    confirmation.setDefaultButton(keepOpenButton);
     confirmation.exec();
+
+    if (confirmation.clickedButton() == abortButton) {
+        QProgressDialog abortDialog(
+            tr("Canceling downloads and finishing active file writes..."),
+            QString(), 0, 0, this);
+        abortDialog.setWindowTitle(tr("Stopping syncs"));
+        abortDialog.setCancelButton(nullptr);
+        abortDialog.setMinimumDuration(0);
+        abortDialog.setWindowModality(Qt::WindowModal);
+        connect(&m_sync, &GoogleSync::abortCompleted,
+                &abortDialog, &QProgressDialog::accept);
+
+        m_sync.abortSyncs();
+        if (m_sync.pendingSyncCount() > 0)
+            abortDialog.exec();
+
+        if (m_sync.pendingSyncCount() > 0) {
+            event->ignore();
+            return;
+        }
+
+        event->accept();
+        return;
+    }
 
     if (confirmation.clickedButton() != waitButton) {
         event->ignore();

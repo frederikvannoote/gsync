@@ -78,6 +78,7 @@ GoogleFileSync::GoogleFileSync(GoogleDrive &drive,
     , m_state(UNKNOWN)
     , m_progress(-1)
     , m_syncRequested(false)
+    , m_aborted(false)
     , m_pDownload(nullptr)
     , m_copyThread(nullptr)
     , m_downloaded(0)
@@ -89,6 +90,13 @@ GoogleFileSync::~GoogleFileSync()
     {
         m_copyThread->wait();
         delete m_copyThread;
+        m_copyThread = nullptr;
+    }
+
+    if (m_pDownload) {
+        GoogleFileDownload *download = m_pDownload;
+        m_pDownload = nullptr;
+        m_drive.cancelDownload(download);
     }
 }
 
@@ -148,6 +156,9 @@ QString GoogleFileSync::toString(State s)
 
 void GoogleFileSync::applyAnalysisResult(bool needsSync)
 {
+    if (m_aborted)
+        return;
+
     const bool syncWasRequested = m_syncRequested;
     m_syncRequested = false;
 
@@ -167,6 +178,9 @@ void GoogleFileSync::applyAnalysisResult(bool needsSync)
 
 void GoogleFileSync::synchronize()
 {
+    if (m_aborted)
+        return;
+
     if (m_state == State::UNKNOWN || m_state == State::ANALYZING)
     {
         m_syncRequested = true;
@@ -195,6 +209,30 @@ void GoogleFileSync::synchronize()
 
         Q_EMIT started();
     }
+}
+
+void GoogleFileSync::abort(bool wasRunning)
+{
+    if (m_aborted)
+        return;
+
+    m_aborted = true;
+    m_syncRequested = false;
+
+    if (m_copyThread)
+        return;
+
+    if (m_pDownload) {
+        GoogleFileDownload *download = m_pDownload;
+        m_pDownload = nullptr;
+        m_drive.cancelDownload(download);
+    }
+
+    if (m_state != State::SYNCED)
+        setState(State::OUTOFSYNC);
+
+    if (wasRunning)
+        Q_EMIT completed();
 }
 
 void GoogleFileSync::onDownloadComplete()

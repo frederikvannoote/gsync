@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
 
 
 GoogleDrive::GoogleDrive(GoogleFileList &fileList, GoogleAuthenticator &authenticator, QObject *parent)
@@ -15,6 +16,13 @@ GoogleDrive::GoogleDrive(GoogleFileList &fileList, GoogleAuthenticator &authenti
 {
     // Connect the network manager to our reply handler for the file list
     connect(&m_netManager, &QNetworkAccessManager::finished, this, &GoogleDrive::onFileListReplyFinished);
+}
+
+GoogleDrive::~GoogleDrive()
+{
+    const auto downloads = m_activeDownloads.values();
+    for (GoogleFileDownload *localFile : downloads)
+        cancelDownload(localFile);
 }
 
 bool GoogleDrive::discoveringFiles() const
@@ -54,7 +62,7 @@ GoogleFileDownload* GoogleDrive::download(GoogleFile &file)
     }
 
     // Open the local file for writing (and fail if we can't)
-    GoogleFileDownload *localFile = new GoogleFileDownload(file.id());
+    GoogleFileDownload *localFile = new GoogleFileDownload(file.id(), this);
     if (!localFile->file.open())
     {
         qCritical() << "Failed to open file for writing:" << localFile->file.fileName();
@@ -62,10 +70,34 @@ GoogleFileDownload* GoogleDrive::download(GoogleFile &file)
         return nullptr;
     }
 
+    m_activeDownloads.insert(localFile);
     qDebug() << "Attempting to download file:" << file.name() << "to:" << localFile->file.fileName();
     performDownload(localFile);
 
     return localFile;
+}
+
+void GoogleDrive::cancelDownload(GoogleFileDownload *localFile)
+{
+    if (!localFile)
+        return;
+
+    m_activeDownloads.remove(localFile);
+    QNetworkReply *reply = m_downloadReplies.take(localFile);
+    if (reply) {
+        disconnect(reply, nullptr, this, nullptr);
+        reply->abort();
+        reply->deleteLater();
+    }
+
+    const QString temporaryPath = localFile->file.fileName();
+    if (localFile->file.isOpen())
+        localFile->file.close();
+    if (!temporaryPath.isEmpty() && QFile::exists(temporaryPath)
+        && !QFile::remove(temporaryPath)) {
+        qWarning() << "Could not remove canceled download temporary file:" << temporaryPath;
+    }
+    delete localFile;
 }
 
 void GoogleDrive::retrieveFiles(const QString &pageToken)
@@ -245,7 +277,14 @@ void GoogleDrive::onFileDownloadFinished()
     if (!reply) return;
 
     GoogleFileDownload *localFile = reply->property("LocalFileHandle").value<GoogleFileDownload*>();
+    if (localFile)
+        m_downloadReplies.remove(localFile);
     QString localPath = reply->property("LocalFilePath").toString();
+
+    if (!localFile) {
+        reply->deleteLater();
+        return;
+    }
 
     if (reply->error() != QNetworkReply::NoError) {
         const QString errorString = reply->errorString();
@@ -266,8 +305,10 @@ void GoogleDrive::onFileDownloadFinished()
             localFile->file.seek(0);
 
             // Restart the download (with standoff)
-            QTimer::singleShot((2^localFile->retry()) * 60, [this, localFile](){
-                performDownload(localFile);
+            const QPointer<GoogleFileDownload> guardedFile(localFile);
+            QTimer::singleShot((2^localFile->retry()) * 60, this, [this, guardedFile]() {
+                if (guardedFile && m_activeDownloads.contains(guardedFile))
+                    performDownload(guardedFile);
             });
         }
         else
@@ -283,6 +324,7 @@ void GoogleDrive::onFileDownloadFinished()
             if (localFile)
             {
                 localFile->file.close();
+                m_activeDownloads.remove(localFile);
                 Q_EMIT localFile->failed();
             }
         }
@@ -294,6 +336,7 @@ void GoogleDrive::onFileDownloadFinished()
 
         if (localFile)
         {
+            m_activeDownloads.remove(localFile);
             Q_EMIT localFile->completed();
         }
     }
@@ -303,6 +346,9 @@ void GoogleDrive::onFileDownloadFinished()
 
 void GoogleDrive::performDownload(GoogleFileDownload *localFile)
 {
+    if (!localFile || !m_activeDownloads.contains(localFile))
+        return;
+
     // Prepare the authenticated download request
     // The '?alt=media' parameter is crucial for downloading the file content.
     QUrl downloadUrl(QString("https://www.googleapis.com/drive/v3/files/%1?alt=media").arg(localFile->id()));
@@ -310,6 +356,7 @@ void GoogleDrive::performDownload(GoogleFileDownload *localFile)
     request.setRawHeader("Authorization", QString("Bearer %1").arg(m_authenticator.token()).toUtf8());
 
     QNetworkReply *reply = m_netManager.get(request);
+    m_downloadReplies.insert(localFile, reply);
 
     // Set properties and connect streaming signals
     reply->setProperty("RequestType", "FileDownload");

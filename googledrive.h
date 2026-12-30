@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QHash>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QJsonDocument>
@@ -8,6 +9,7 @@
 #include <QJsonArray>
 #include <QUrlQuery>
 #include <QTemporaryFile>
+#include <QSet>
 #include "googlefilelist.h"
 class GoogleAuthenticator;
 class GoogleFileDownload;
@@ -24,6 +26,7 @@ public:
     explicit GoogleDrive(GoogleFileList &fileList,
                          GoogleAuthenticator &authenticator,
                          QObject *parent = nullptr);
+    ~GoogleDrive() override;
 
     bool discoveringFiles() const;
 
@@ -32,6 +35,7 @@ public Q_SLOTS:
     void stopFileDiscovery();
 
     GoogleFileDownload *download(GoogleFile &file);
+    void cancelDownload(GoogleFileDownload *localFile);
 
 Q_SIGNALS:
     void fileDiscoveryStarted();
@@ -55,4 +59,6 @@ private:
     GoogleAuthenticator &m_authenticator;
     bool m_fileDiscoveryBusy;
     QNetworkAccessManager m_netManager;
+    QSet<GoogleFileDownload*> m_activeDownloads;
+    QHash<GoogleFileDownload*, QNetworkReply*> m_downloadReplies;
 };

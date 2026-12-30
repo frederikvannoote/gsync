@@ -21,6 +21,7 @@ GoogleSync::GoogleSync(GoogleDrive &drive, int maxRunningSyncs, QObject *parent)
     , m_runningSyncs(0)
     , m_maxRunningSyncs(qBound(MinimumParallelSyncs, maxRunningSyncs, MaximumParallelSyncs))
     , m_started(false)
+    , m_aborting(false)
 {
     m_analysisData->m_keepRunning = true;
     m_statusCountTimer.setSingleShot(true);
@@ -128,8 +129,35 @@ int GoogleSync::pendingSyncCount() const
     return m_runningSyncs + m_syncQueue.size();
 }
 
+void GoogleSync::abortSyncs()
+{
+    if (m_aborting)
+        return;
+
+    m_aborting = true;
+    m_syncQueue.clear();
+
+    {
+        QMutexLocker<QMutex> locker(&m_analysisData->mutex);
+        m_analysisData->m_keepRunning = false;
+        m_analysisData->m_analysisQueue.clear();
+    }
+    m_analysisData->waitCondition.wakeAll();
+
+    const auto files = m_fileStates.keys();
+    for (GoogleFileSync *file : files)
+        file->abort(m_activeSyncs.contains(file));
+
+    scheduleStatusCounts();
+    if (m_runningSyncs == 0)
+        Q_EMIT abortCompleted();
+}
+
 void GoogleSync::start()
 {
+    if (m_aborting)
+        return;
+
     m_started = true;
     Q_EMIT numberOfFilesChanged(m_syncQueue.count());
     Q_EMIT started();
@@ -150,6 +178,9 @@ void GoogleSync::start()
 
 void GoogleSync::startNextSync()
 {
+    if (m_aborting)
+        return;
+
     while (m_runningSyncs < m_maxRunningSyncs && !m_syncQueue.isEmpty())
     {
         GoogleFileSync *fs = m_syncQueue.dequeue();
@@ -161,10 +192,10 @@ void GoogleSync::startNextSync()
         {
             connect(fs, &GoogleFileSync::completed, this, &GoogleSync::onComplete);
 
-            fs->synchronize();
-
+            m_activeSyncs.insert(fs);
             m_runningSyncs++;
             Q_EMIT runningSyncsChanged(m_runningSyncs);
+            fs->synchronize();
         }
     }
 
@@ -284,8 +315,18 @@ void GoogleSync::emitStatusCounts()
 
 void GoogleSync::onComplete()
 {
+    GoogleFileSync *fs = qobject_cast<GoogleFileSync*>(sender());
+    if (!fs || !m_activeSyncs.remove(fs))
+        return;
+
     m_runningSyncs--;
     Q_EMIT runningSyncsChanged(m_runningSyncs);
+
+    if (m_aborting) {
+        if (m_runningSyncs == 0)
+            Q_EMIT abortCompleted();
+        return;
+    }
 
     if (!m_syncQueue.isEmpty())
         QTimer::singleShot(1, this, &GoogleSync::startNextSync);
