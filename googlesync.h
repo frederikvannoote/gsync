@@ -3,7 +3,6 @@
 #include <QObject>
 #include <QHash>
 #include <QQueue>
-#include <QSet>
 #include <QTimer>
 #include "googledrive.h"
 #include "googlefile.h"
@@ -45,7 +44,9 @@ Q_SIGNALS:
     void numberOfFilesChanged(int files);
     void runningSyncsChanged(int runningSyncs);
     void unknownItemsChanged(int unknown);
+    void analyzingItemsChanged(int analyzing);
     void outOfSyncItemsChanged(int outOfSync);
+    void syncingItemsChanged(int syncing);
     void syncedItemsChanged(int inSync);
 
 private Q_SLOTS:
@@ -56,7 +57,6 @@ private Q_SLOTS:
     void onComplete();
 
 private:
-    void updateQueuedStateCount(GoogleFileSync::State state, int change);
     void scheduleStatusCounts();
     void emitStatusCounts();
 
@@ -72,15 +72,12 @@ private:
     //! @brief Files waiting for download/sync (after analysis)
     QQueue<GoogleFileSync *> m_syncQueue;
     QHash<GoogleFileSync*, GoogleFileSync::State> m_fileStates;
-    QSet<GoogleFileSync*> m_queuedFiles;
 
-    int m_numberOfItems;
     int m_numberOfUnknownItems;
+    int m_numberOfAnalyzingItems;
     int m_numberOfOutOfSyncItems;
+    int m_numberOfSyncingItems;
     int m_numberOfSyncedItems;
-    int m_queuedUnknownItems;
-    int m_queuedOutOfSyncItems;
-    int m_queuedSyncedItems;
     int m_runningSyncs;
     int m_maxRunningSyncs;
     bool m_started;

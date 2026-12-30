@@ -41,6 +41,10 @@ private:
     GoogleSync &m_sync;
 
     QLabel *m_pRunningSyncs;
-    QLabel *m_pToAnalyze;
-    QProgressBar *m_pSyncedFiles;
+    QLabel *m_pUnknownItems;
+    QLabel *m_pAnalyzingItems;
+    QLabel *m_pOutOfSyncItems;
+    QLabel *m_pSyncingItems;
+    QLabel *m_pInSyncItems;
+    QProgressBar *m_pTotalProgress;
 };

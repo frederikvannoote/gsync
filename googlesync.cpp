@@ -13,13 +13,11 @@ GoogleSync::GoogleSync(GoogleDrive &drive, int maxRunningSyncs, QObject *parent)
     , m_analysisUpdateTimer()
     , m_analysisData(new GoogleSyncData())
     , m_syncQueue()
-    , m_numberOfItems(0)
     , m_numberOfUnknownItems(0)
+    , m_numberOfAnalyzingItems(0)
     , m_numberOfOutOfSyncItems(0)
+    , m_numberOfSyncingItems(0)
     , m_numberOfSyncedItems(0)
-    , m_queuedUnknownItems(0)
-    , m_queuedOutOfSyncItems(0)
-    , m_queuedSyncedItems(0)
     , m_runningSyncs(0)
     , m_maxRunningSyncs(qBound(MinimumParallelSyncs, maxRunningSyncs, MaximumParallelSyncs))
     , m_started(false)
@@ -98,8 +96,6 @@ void GoogleSync::add(GoogleFile &file)
         m_drive, file, m_baseDir, m_storageFormat, m_passphrase, this);
     connect(fs, &GoogleFileSync::stateChanged, this, &GoogleSync::onStateChanged);
     m_fileStates.insert(fs, fs->state());
-    m_queuedFiles.insert(fs);
-    updateQueuedStateCount(fs->state(), 1);
 
     // Add to analyze queue.
     {
@@ -135,8 +131,7 @@ int GoogleSync::pendingSyncCount() const
 void GoogleSync::start()
 {
     m_started = true;
-    m_numberOfItems = m_syncQueue.count();
-    Q_EMIT numberOfFilesChanged(m_numberOfItems);
+    Q_EMIT numberOfFilesChanged(m_syncQueue.count());
     Q_EMIT started();
     scheduleStatusCounts();
 
@@ -158,15 +153,9 @@ void GoogleSync::startNextSync()
     while (m_runningSyncs < m_maxRunningSyncs && !m_syncQueue.isEmpty())
     {
         GoogleFileSync *fs = m_syncQueue.dequeue();
-        if (m_queuedFiles.remove(fs))
-            updateQueuedStateCount(m_fileStates.value(fs), -1);
 
         while (!m_syncQueue.isEmpty() && fs->state() == GoogleFileSync::State::SYNCED)
-        {
             fs = m_syncQueue.dequeue();
-            if (m_queuedFiles.remove(fs))
-                updateQueuedStateCount(m_fileStates.value(fs), -1);
-        }
 
         if (fs->state() != GoogleFileSync::State::SYNCED)
         {
@@ -195,14 +184,7 @@ void GoogleSync::onStateChanged(const GoogleFileSync::State &state)
     if (fileState == m_fileStates.end())
         return;
 
-    const GoogleFileSync::State previousState = fileState.value();
     fileState.value() = state;
-
-    if (previousState != state && m_queuedFiles.contains(fs))
-    {
-        updateQueuedStateCount(previousState, -1);
-        updateQueuedStateCount(state, 1);
-    }
 
     scheduleStatusCounts();
 }
@@ -244,24 +226,6 @@ void GoogleSync::processAnalysisUpdates()
         m_analysisUpdateTimer.start();
 }
 
-void GoogleSync::updateQueuedStateCount(GoogleFileSync::State state, int change)
-{
-    switch (state)
-    {
-    case GoogleFileSync::State::UNKNOWN:
-        m_queuedUnknownItems += change;
-        break;
-    case GoogleFileSync::State::OUTOFSYNC:
-        m_queuedOutOfSyncItems += change;
-        break;
-    case GoogleFileSync::State::SYNCED:
-        m_queuedSyncedItems += change;
-        break;
-    default:
-        break;
-    }
-}
-
 void GoogleSync::scheduleStatusCounts()
 {
     if (!m_statusCountTimer.isActive())
@@ -270,22 +234,50 @@ void GoogleSync::scheduleStatusCounts()
 
 void GoogleSync::emitStatusCounts()
 {
-    const int numberOfSyncedItems = m_numberOfItems
-            - (m_syncQueue.count() - m_queuedSyncedItems);
+    int unknownItems = 0;
+    int analyzingItems = 0;
+    int outOfSyncItems = 0;
+    int syncingItems = 0;
+    int syncedItems = 0;
 
-    if (m_queuedUnknownItems != m_numberOfUnknownItems)
-    {
-        m_numberOfUnknownItems = m_queuedUnknownItems;
+    for (auto it = m_fileStates.cbegin(); it != m_fileStates.cend(); ++it) {
+        switch (it.value()) {
+        case GoogleFileSync::State::UNKNOWN:
+            ++unknownItems;
+            break;
+        case GoogleFileSync::State::ANALYZING:
+            ++analyzingItems;
+            break;
+        case GoogleFileSync::State::OUTOFSYNC:
+            ++outOfSyncItems;
+            break;
+        case GoogleFileSync::State::SYNCING:
+            ++syncingItems;
+            break;
+        case GoogleFileSync::State::SYNCED:
+            ++syncedItems;
+            break;
+        }
+    }
+
+    if (unknownItems != m_numberOfUnknownItems) {
+        m_numberOfUnknownItems = unknownItems;
         Q_EMIT unknownItemsChanged(m_numberOfUnknownItems);
     }
-    if (m_queuedOutOfSyncItems != m_numberOfOutOfSyncItems)
-    {
-        m_numberOfOutOfSyncItems = m_queuedOutOfSyncItems;
+    if (analyzingItems != m_numberOfAnalyzingItems) {
+        m_numberOfAnalyzingItems = analyzingItems;
+        Q_EMIT analyzingItemsChanged(m_numberOfAnalyzingItems);
+    }
+    if (outOfSyncItems != m_numberOfOutOfSyncItems) {
+        m_numberOfOutOfSyncItems = outOfSyncItems;
         Q_EMIT outOfSyncItemsChanged(m_numberOfOutOfSyncItems);
     }
-    if (numberOfSyncedItems != m_numberOfSyncedItems)
-    {
-        m_numberOfSyncedItems = numberOfSyncedItems;
+    if (syncingItems != m_numberOfSyncingItems) {
+        m_numberOfSyncingItems = syncingItems;
+        Q_EMIT syncingItemsChanged(m_numberOfSyncingItems);
+    }
+    if (syncedItems != m_numberOfSyncedItems) {
+        m_numberOfSyncedItems = syncedItems;
         Q_EMIT syncedItemsChanged(m_numberOfSyncedItems);
     }
 }

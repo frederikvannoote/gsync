@@ -25,6 +25,27 @@
 #include <QToolBar>
 #include <QUrl>
 
+namespace {
+QLabel *createStatusCountLabel(const QString &name, const QString &color, QWidget *parent)
+{
+    auto *label = new QLabel(parent);
+    label->setTextFormat(Qt::RichText);
+    label->setText(QStringLiteral("<span style=\"color:%1\">&#9679;</span> %2: 0")
+                       .arg(color, name));
+    label->setToolTip(name);
+    return label;
+}
+
+void updateStatusCountLabel(QLabel *label,
+                            const QString &name,
+                            const QString &color,
+                            int count)
+{
+    label->setText(QStringLiteral("<span style=\"color:%1\">&#9679;</span> %2: %3")
+                       .arg(color, name)
+                       .arg(count));
+}
+}
 
 MainWindow::MainWindow(GoogleAuthenticator &authenticator,
                        GoogleFileList &files,
@@ -38,8 +59,12 @@ MainWindow::MainWindow(GoogleAuthenticator &authenticator,
     , m_drive(drive)
     , m_sync(sync)
     , m_pRunningSyncs(nullptr)
-    , m_pToAnalyze(nullptr)
-    , m_pSyncedFiles(nullptr)
+    , m_pUnknownItems(nullptr)
+    , m_pAnalyzingItems(nullptr)
+    , m_pOutOfSyncItems(nullptr)
+    , m_pSyncingItems(nullptr)
+    , m_pInSyncItems(nullptr)
+    , m_pTotalProgress(nullptr)
 {
     ui->setupUi(this);
     createStatusBar();
@@ -124,16 +149,26 @@ MainWindow::MainWindow(GoogleAuthenticator &authenticator,
     });
 
     connect(&sync, &GoogleSync::numberOfFilesChanged, this, [this](int files) {
-        m_pSyncedFiles->setMaximum(files);
+        m_pTotalProgress->setMaximum(files);
     });
     connect(&sync, &GoogleSync::runningSyncsChanged, this, [this](int runningSyncs) {
         m_pRunningSyncs->setText(tr("Running syncs: %1").arg(runningSyncs));
     });
     connect(&sync, &GoogleSync::unknownItemsChanged, this, [this](int unknown) {
-        m_pToAnalyze->setText(tr("%1 files to analyze").arg(unknown));
+        updateStatusCountLabel(m_pUnknownItems, tr("Unknown"), QStringLiteral("#858C99"), unknown);
+    });
+    connect(&sync, &GoogleSync::analyzingItemsChanged, this, [this](int analyzing) {
+        updateStatusCountLabel(m_pAnalyzingItems, tr("Analyzing"), QStringLiteral("#3978C5"), analyzing);
+    });
+    connect(&sync, &GoogleSync::outOfSyncItemsChanged, this, [this](int outOfSync) {
+        updateStatusCountLabel(m_pOutOfSyncItems, tr("Out of sync"), QStringLiteral("#D58A16"), outOfSync);
+    });
+    connect(&sync, &GoogleSync::syncingItemsChanged, this, [this](int syncing) {
+        updateStatusCountLabel(m_pSyncingItems, tr("Syncing"), QStringLiteral("#3978C5"), syncing);
     });
     connect(&sync, &GoogleSync::syncedItemsChanged, this, [this](int synced) {
-        m_pSyncedFiles->setValue(synced);
+        updateStatusCountLabel(m_pInSyncItems, tr("In sync"), QStringLiteral("#31945C"), synced);
+        m_pTotalProgress->setValue(synced);
     });
 }
 
@@ -195,13 +230,27 @@ void MainWindow::createStatusBar()
     QStatusBar *statusBar = this->statusBar();
 
     m_pRunningSyncs = new QLabel(this);
+    m_pRunningSyncs->setText(tr("Running syncs: 0"));
     statusBar->addPermanentWidget(m_pRunningSyncs);
 
-    m_pToAnalyze = new QLabel(this);
-    statusBar->addPermanentWidget(m_pToAnalyze);
+    m_pUnknownItems = createStatusCountLabel(tr("Unknown"), QStringLiteral("#858C99"), this);
+    statusBar->addPermanentWidget(m_pUnknownItems);
 
-    m_pSyncedFiles = new QProgressBar(this);
-    statusBar->addPermanentWidget(m_pSyncedFiles, 1);
+    m_pAnalyzingItems = createStatusCountLabel(tr("Analyzing"), QStringLiteral("#3978C5"), this);
+    statusBar->addPermanentWidget(m_pAnalyzingItems);
+
+    m_pOutOfSyncItems = createStatusCountLabel(tr("Out of sync"), QStringLiteral("#D58A16"), this);
+    statusBar->addPermanentWidget(m_pOutOfSyncItems);
+
+    m_pSyncingItems = createStatusCountLabel(tr("Syncing"), QStringLiteral("#3978C5"), this);
+    statusBar->addPermanentWidget(m_pSyncingItems);
+
+    m_pInSyncItems = createStatusCountLabel(tr("In sync"), QStringLiteral("#31945C"), this);
+    statusBar->addPermanentWidget(m_pInSyncItems);
+
+    m_pTotalProgress = new QProgressBar(this);
+    m_pTotalProgress->setToolTip(tr("Overall sync progress"));
+    statusBar->addPermanentWidget(m_pTotalProgress, 1);
 }
 
 void MainWindow::createToolBar(StatusFilterProxyModel *proxyModel)
@@ -246,7 +295,7 @@ void MainWindow::createToolBar(StatusFilterProxyModel *proxyModel)
             proxyModel, &StatusFilterProxyModel::setSearchText);
 
     toolBar->addSeparator();
-    QLabel *parallelSyncLabel = new QLabel(tr("Parallel:"), toolBar);
+    QLabel *parallelSyncLabel = new QLabel(tr("Downloads:"), toolBar);
     toolBar->addWidget(parallelSyncLabel);
 
     QSlider *parallelSyncSlider = new QSlider(Qt::Horizontal, toolBar);
