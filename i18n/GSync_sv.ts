@@ -2,76 +2,222 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="sv-SE" sourcelanguage="en">
 <context>
+    <name>GoogleFileSync</name>
+    <message>
+        <location filename="../googlefilesync.cpp" line="56"/>
+        <source>Analyzing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../googlefilesync.cpp" line="58"/>
+        <source>Out of sync</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../googlefilesync.cpp" line="60"/>
+        <source>Syncing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../googlefilesync.cpp" line="62"/>
+        <source>In sync</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../googlefilesync.cpp" line="65"/>
+        <source>Unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <location filename="../mainwindow.ui" line="14"/>
+        <source>Synchronize your Google Drive</source>
+        <translation type="unfinished">Synkronisera din Google Drive</translation>
+    </message>
+    <message>
+        <source>Connect to your Google Drive</source>
+        <translation type="obsolete">Anslut till din Google Drive</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation type="obsolete">Anslut</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="obsolete">Ansluten</translation>
+    </message>
+    <message>
+        <source>Synchronize to:</source>
+        <translation type="obsolete">Synkronisera till:</translation>
+    </message>
+    <message>
+        <source>...</source>
+        <translation type="obsolete">...</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation type="obsolete">Starta</translation>
+    </message>
+    <message>
+        <source>Discovering Google Drive</source>
+        <translation type="obsolete">Upptäcka Google Drive</translation>
+    </message>
+    <message>
+        <source>Found 0 files</source>
+        <translation type="obsolete">Hittade 0 filer</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="obsolete">Avbryt</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="34"/>
+        <location filename="../mainwindow.cpp" line="98"/>
+        <source>Filters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="58"/>
+        <source>Show files with unknown status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="72"/>
+        <source>Show out of sync files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="86"/>
+        <source>Show files being synced</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="100"/>
+        <source>Show in sync files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="105"/>
+        <source>Quit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="125"/>
+        <source>Show files being analyzed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="67"/>
+        <source>Running syncs: %1</source>
+        <translation type="unfinished">Kör synkroniseringar: %1</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="70"/>
+        <source>%1 files to analyze</source>
+        <translation type="unfinished">%1 filer att analysera</translation>
+    </message>
+    <message>
+        <source>Found %1 files</source>
+        <translation type="obsolete">Hittade %1 filer</translation>
+    </message>
+    <message>
+        <source>Select target directory</source>
+        <translation type="obsolete">Välj målkatalog</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <location filename="../main.cpp" line="53"/>
+        <source>Welcome to GSync</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="54"/>
+        <source>To configure GSync, you need to start by authenticating to your Google Drive. Select the account which you would like to sync.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="63"/>
+        <source>Choose directory where to sync to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="71"/>
+        <location filename="../main.cpp" line="75"/>
+        <source>Found %1 files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="73"/>
+        <source>Discovering files in Google Drive</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="72"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Avbryt</translation>
+    </message>
+</context>
+<context>
     <name>SyncWindow</name>
     <message>
-        <location filename="../syncwindow.ui" line="14"/>
         <source>Synchronize your Google Drive</source>
-        <translation>Synkronisera din Google Drive</translation>
+        <translation type="vanished">Synkronisera din Google Drive</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="43"/>
         <source>Connect to your Google Drive</source>
-        <translation>Anslut till din Google Drive</translation>
+        <translation type="vanished">Anslut till din Google Drive</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="66"/>
         <source>Connect</source>
-        <translation>Anslut</translation>
+        <translation type="vanished">Anslut</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="89"/>
         <source>Connected</source>
-        <translation>Ansluten</translation>
+        <translation type="vanished">Ansluten</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="131"/>
         <source>Synchronize to:</source>
-        <translation>Synkronisera till:</translation>
+        <translation type="vanished">Synkronisera till:</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="144"/>
         <source>...</source>
-        <translation>...</translation>
+        <translation type="vanished">...</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="183"/>
         <source>Start</source>
-        <translation>Starta</translation>
+        <translation type="vanished">Starta</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="213"/>
         <source>Discovering Google Drive</source>
-        <translation>Upptäcka Google Drive</translation>
+        <translation type="vanished">Upptäcka Google Drive</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="271"/>
         <source>Found 0 files</source>
-        <translation>Hittade 0 filer</translation>
+        <translation type="vanished">Hittade 0 filer</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="297"/>
         <source>Cancel</source>
-        <translation>Avbryt</translation>
+        <translation type="vanished">Avbryt</translation>
     </message>
     <message>
-        <location filename="../syncwindow.cpp" line="43"/>
         <source>Running syncs: %1</source>
-        <translation>Kör synkroniseringar: %1</translation>
+        <translation type="vanished">Kör synkroniseringar: %1</translation>
     </message>
     <message>
-        <location filename="../syncwindow.cpp" line="46"/>
         <source>%1 files to analyze</source>
-        <translation>%1 filer att analysera</translation>
+        <translation type="vanished">%1 filer att analysera</translation>
     </message>
     <message>
-        <location filename="../syncwindow.cpp" line="52"/>
         <source>Found %1 files</source>
-        <translation>Hittade %1 filer</translation>
+        <translation type="vanished">Hittade %1 filer</translation>
     </message>
     <message>
-        <location filename="../syncwindow.cpp" line="62"/>
         <source>Select target directory</source>
-        <translation>Välj målkatalog</translation>
+        <translation type="vanished">Välj målkatalog</translation>
     </message>
 </context>
 </TS>

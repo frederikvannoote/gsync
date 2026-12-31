@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
 
 
 GoogleDrive::GoogleDrive(GoogleFileList &fileList, GoogleAuthenticator &authenticator, QObject *parent)
@@ -15,6 +16,13 @@ GoogleDrive::GoogleDrive(GoogleFileList &fileList, GoogleAuthenticator &authenti
 {
     // Connect the network manager to our reply handler for the file list
     connect(&m_netManager, &QNetworkAccessManager::finished, this, &GoogleDrive::onFileListReplyFinished);
+}
+
+GoogleDrive::~GoogleDrive()
+{
+    const auto downloads = m_activeDownloads.values();
+    for (GoogleFileDownload *localFile : downloads)
+        cancelDownload(localFile);
 }
 
 bool GoogleDrive::discoveringFiles() const
@@ -54,7 +62,7 @@ GoogleFileDownload* GoogleDrive::download(GoogleFile &file)
     }
 
     // Open the local file for writing (and fail if we can't)
-    GoogleFileDownload *localFile = new GoogleFileDownload(file.id());
+    GoogleFileDownload *localFile = new GoogleFileDownload(file.id(), this);
     if (!localFile->file.open())
     {
         qCritical() << "Failed to open file for writing:" << localFile->file.fileName();
@@ -62,14 +70,41 @@ GoogleFileDownload* GoogleDrive::download(GoogleFile &file)
         return nullptr;
     }
 
+    m_activeDownloads.insert(localFile);
     qDebug() << "Attempting to download file:" << file.name() << "to:" << localFile->file.fileName();
     performDownload(localFile);
 
     return localFile;
 }
 
+void GoogleDrive::cancelDownload(GoogleFileDownload *localFile)
+{
+    if (!localFile)
+        return;
+
+    m_activeDownloads.remove(localFile);
+    QNetworkReply *reply = m_downloadReplies.take(localFile);
+    if (reply) {
+        disconnect(reply, nullptr, this, nullptr);
+        reply->abort();
+        reply->deleteLater();
+    }
+
+    const QString temporaryPath = localFile->file.fileName();
+    if (localFile->file.isOpen())
+        localFile->file.close();
+    delete localFile;
+    if (!temporaryPath.isEmpty() && QFile::exists(temporaryPath)
+        && !QFile::remove(temporaryPath)) {
+        qWarning() << "Could not remove canceled download temporary file:" << temporaryPath;
+    }
+}
+
 void GoogleDrive::retrieveFiles(const QString &pageToken)
 {
+    if (!m_fileDiscoveryBusy)
+        return;
+
     qDebug() << "GoogleDrive client attempting to list files...";
 
     // The Drive API endpoint for listing files
@@ -79,7 +114,7 @@ void GoogleDrive::retrieveFiles(const QString &pageToken)
     query.addQueryItem("pageSize", "1000");
     if (!pageToken.isEmpty())
         query.addQueryItem("pageToken", pageToken);
-    query.addQueryItem("fields", "nextPageToken, files(id, name, mimeType, size, md5Checksum, parents)");
+    query.addQueryItem("fields", "nextPageToken, files(id, name, mimeType, size, md5Checksum, parents, modifiedTime)");
     query.addQueryItem("corpora", "user");
     query.addQueryItem("q", "trashed=false");
     driveUrl.setQuery(query);
@@ -90,26 +125,47 @@ void GoogleDrive::retrieveFiles(const QString &pageToken)
     QString token = m_authenticator.token();
     if (token.isEmpty()) {
         qCritical() << "Access token is empty! Cannot list files.";
+        Q_EMIT fileDiscoveryFailed(QStringLiteral("Google Drive authentication returned an empty access token."));
+        stopFileDiscovery();
         return;
     }
     request.setRawHeader("Authorization", QString("Bearer %1").arg(token).toUtf8());
 
     // Send the GET request
-    m_netManager.get(request);
+    QNetworkReply *reply = m_netManager.get(request);
+    reply->setProperty("RequestType", "FileList");
 }
 
 void GoogleDrive::onFileListReplyFinished(QNetworkReply *reply)
 {
-    // Check if the reply is for the file list
-    if (reply->url().toString().contains("drive/v3/files")) {
+    if (reply->property("RequestType").toString() == "FileList") {
         if (reply->error() != QNetworkReply::NoError) {
+            const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            QString errorMessage = reply->errorString();
+            if (httpStatus > 0)
+                errorMessage += QStringLiteral(" (HTTP %1)").arg(httpStatus);
             qCritical() << "\n--- Drive API Request Failed ---";
             qCritical() << "Error:" << reply->errorString();
+            qCritical() << "Network error code:" << reply->error();
+            qCritical() << "HTTP status:" << httpStatus;
+            qCritical() << "URL:" << reply->url();
             qCritical() << "Response Body:" << reply->readAll();
             qCritical() << "------------------------------\n";
+            Q_EMIT fileDiscoveryFailed(errorMessage);
+            stopFileDiscovery();
         } else {
             QByteArray responseData = reply->readAll();
             QJsonDocument doc = QJsonDocument::fromJson(responseData);
+            if (!doc.isObject() || !doc.object().value(QStringLiteral("files")).isArray()) {
+                qWarning() << "Google Drive returned an invalid file-list response:"
+                           << responseData;
+                Q_EMIT fileDiscoveryFailed(
+                    QStringLiteral("Google Drive returned an invalid file-list response."));
+                stopFileDiscovery();
+                reply->deleteLater();
+                return;
+            }
+
             QJsonObject root = doc.object();
 
             qDebug() << "\n--- Drive File List Received Successfully ---";
@@ -118,60 +174,57 @@ void GoogleDrive::onFileListReplyFinished(QNetworkReply *reply)
             static int a = 0;
             a++;
 
-            if (m_fileDiscoveryBusy && root.contains("nextPageToken"))
-            {
-                const QString nextPageToken = root["nextPageToken"].toString();
-                QTimer::singleShot(1, this, [this, nextPageToken]() {
-                    retrieveFiles(nextPageToken);
-                });
-            }
-            else
-            {
-                qInfo() << "File discovery is complete.";
-                stopFileDiscovery();
-            }
+            QJsonArray files = root["files"].toArray();
+            qDebug() << "Total files listed (up to 10):" << files.size();
 
-            if (root.contains("files") && root["files"].isArray()) {
-                QJsonArray files = root["files"].toArray();
-                qDebug() << "Total files listed (up to 10):" << files.size();
-
-                for (const QJsonValue &value : files) {
-                    QJsonObject file = value.toObject();
-                    QString parentId;
-                    QStringList parents;
-                    if (file.contains("parents") && file["parents"].isArray()) {
-                        QJsonArray parentsArray = file["parents"].toArray();
-                        if (!parentsArray.isEmpty()) {
-                            // Files can have multiple parents; we use the first one for simplicity
-                            parentId = parentsArray.first().toString();
-                            for (const auto& element: parentsArray) {
-                                parents.append(element.toVariant().toString());
-                            }
+            for (const QJsonValue &value : files) {
+                QJsonObject file = value.toObject();
+                QString parentId;
+                QStringList parents;
+                if (file.contains("parents") && file["parents"].isArray()) {
+                    QJsonArray parentsArray = file["parents"].toArray();
+                    if (!parentsArray.isEmpty()) {
+                        // Files can have multiple parents; we use the first one for simplicity
+                        parentId = parentsArray.first().toString();
+                        for (const auto& element: parentsArray) {
+                            parents.append(element.toVariant().toString());
                         }
                     }
-
-                    const QString id = file["id"].toString();
-                    const QString name = file["name"].toString();
-                    const QString md5Sum = file["md5Checksum"].toString();
-                    const QString mimeType = file["mimeType"].toString();
-
-                    GoogleFile gf(id, name, md5Sum, parents, mimeType);
-                    m_files.add(gf);
-
-                    qDebug() << "  - Name:" << name
-                             << "| ID:" << id
-                             << "| Type:" << mimeType
-                             << "| MD5Checksum:" << md5Sum
-                             << "| Parent:" << parentId;
                 }
-            } else {
-                qWarning() << "Response did not contain the 'files' array. Raw response:";
-                qWarning() << responseData;
+
+                const QString id = file["id"].toString();
+                const QString name = file["name"].toString();
+                const QString md5Sum = file["md5Checksum"].toString();
+                const QString mimeType = file["mimeType"].toString();
+                const int size = file["size"].toInt();
+                const QDateTime lastModified = QDateTime::fromString(file["modifiedTime"].toString(), Qt::ISODate);
+
+                GoogleFile gf(id, name, md5Sum, parents, mimeType, lastModified, size);
+                m_files.add(gf);
+
+                qDebug() << "  - Name:" << name
+                         << "| ID:" << id
+                         << "| Type:" << mimeType
+                         << "| Size:" << size
+                         << "| MD5Checksum:" << md5Sum
+                         << "| Parent:" << parentId
+                         << "| Last modified:" << lastModified;
+            }
+
+            if (m_fileDiscoveryBusy) {
+                const QString nextPageToken = root.value("nextPageToken").toString();
+                if (!nextPageToken.isEmpty()) {
+                    QTimer::singleShot(1, this, [this, nextPageToken]() {
+                        retrieveFiles(nextPageToken);
+                    });
+                } else {
+                    qInfo() << "File discovery is complete.";
+                    stopFileDiscovery();
+                }
             }
         }
+        reply->deleteLater();
     }
-
-    reply->deleteLater();
 }
 
 /**
@@ -186,6 +239,16 @@ void GoogleDrive::onFileDownloadReadyRead()
     GoogleFileDownload *localFile = reply->property("LocalFileHandle").value<GoogleFileDownload*>();
     if (localFile)
     {
+        const QByteArray data = reply->readAll();
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (statusCode >= 400)
+        {
+            QByteArray responseBody = reply->property("ResponseBody").toByteArray();
+            responseBody.append(data);
+            reply->setProperty("ResponseBody", responseBody);
+            return;
+        }
+
         // Handle file size
         if (localFile->fileSize() < 0)
         { // Check if we haven't recorded the size yet
@@ -198,9 +261,8 @@ void GoogleDrive::onFileDownloadReadyRead()
         // Store data
         if (localFile->file.isOpen())
         {
-            QByteArray d = reply->readAll();
-            localFile->file.write(d);
-            localFile->increaseDownloaded(d.size());
+            localFile->file.write(data);
+            localFile->increaseDownloaded(data.size());
         }
     }
 }
@@ -215,7 +277,14 @@ void GoogleDrive::onFileDownloadFinished()
     if (!reply) return;
 
     GoogleFileDownload *localFile = reply->property("LocalFileHandle").value<GoogleFileDownload*>();
+    if (localFile)
+        m_downloadReplies.remove(localFile);
     QString localPath = reply->property("LocalFilePath").toString();
+
+    if (!localFile) {
+        reply->deleteLater();
+        return;
+    }
 
     if (reply->error() != QNetworkReply::NoError) {
         const QString errorString = reply->errorString();
@@ -236,19 +305,26 @@ void GoogleDrive::onFileDownloadFinished()
             localFile->file.seek(0);
 
             // Restart the download (with standoff)
-            QTimer::singleShot((2^localFile->retry()) * 60, [this, localFile](){
-                performDownload(localFile);
+            const QPointer<GoogleFileDownload> guardedFile(localFile);
+            QTimer::singleShot((2^localFile->retry()) * 60, this, [this, guardedFile]() {
+                if (guardedFile && m_activeDownloads.contains(guardedFile))
+                    performDownload(guardedFile);
             });
         }
         else
         {
             qCritical() << "\n--- File Download Failed ---";
             qCritical() << "Error:" << errorString;
+            qCritical() << "Network error code:" << reply->error();
+            qCritical() << "HTTP status:" << reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            qCritical() << "URL:" << reply->url();
+            qCritical() << "Response Body:" << reply->property("ResponseBody").toByteArray();
             qCritical() << "--------------------------\n";
 
             if (localFile)
             {
                 localFile->file.close();
+                m_activeDownloads.remove(localFile);
                 Q_EMIT localFile->failed();
             }
         }
@@ -260,6 +336,7 @@ void GoogleDrive::onFileDownloadFinished()
 
         if (localFile)
         {
+            m_activeDownloads.remove(localFile);
             Q_EMIT localFile->completed();
         }
     }
@@ -269,6 +346,9 @@ void GoogleDrive::onFileDownloadFinished()
 
 void GoogleDrive::performDownload(GoogleFileDownload *localFile)
 {
+    if (!localFile || !m_activeDownloads.contains(localFile))
+        return;
+
     // Prepare the authenticated download request
     // The '?alt=media' parameter is crucial for downloading the file content.
     QUrl downloadUrl(QString("https://www.googleapis.com/drive/v3/files/%1?alt=media").arg(localFile->id()));
@@ -276,6 +356,7 @@ void GoogleDrive::performDownload(GoogleFileDownload *localFile)
     request.setRawHeader("Authorization", QString("Bearer %1").arg(m_authenticator.token()).toUtf8());
 
     QNetworkReply *reply = m_netManager.get(request);
+    m_downloadReplies.insert(localFile, reply);
 
     // Set properties and connect streaming signals
     reply->setProperty("RequestType", "FileDownload");

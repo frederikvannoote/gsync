@@ -1,6 +1,10 @@
 #pragma once
 
 #include <QAbstractTableModel>
+#include <QFileIconProvider>
+#include <QHash>
+#include <QIcon>
+#include <QTimer>
 #include <QVector>
 class GoogleFileSync;
 
@@ -18,7 +22,9 @@ public:
     enum CustomRoles {
         FileIdRole = Qt::UserRole + 1,
         RawSizeRole, // Raw qint64 size for logic/sorting
-        ProgressRole // Raw integer percentage (0-100) for the progress bar delegate
+        RawProgressRole, // Raw integer percentage (0-100) for the progress bar delegate
+        RawStatusRole,
+        StorageFilePathRole
     };
 
     // Define the columns available in the table view using an enum for clarity
@@ -55,7 +61,22 @@ public:
 private Q_SLOTS:
     void onFileSyncStatusUpdate();
     void onFileProgressChanged(int value);
+    void flushPendingChanges();
 
 private:
+    enum PendingChangeFlag {
+        StatusChange = 0x1,
+        ProgressChange = 0x2
+    };
+
+    void rebuildRowLookup();
+    void queueDataChange(GoogleFileSync *fileSync, int change);
+
     QVector<GoogleFileSync*> m_files;
+    QHash<GoogleFileSync*, int> m_rowForFile;
+    QHash<GoogleFileSync*, int> m_pendingChanges;
+    QHash<QString, QIcon> m_fileIconsBySuffix;
+    QHash<int, QIcon> m_statusIcons;
+    QFileIconProvider m_fileIconProvider;
+    QTimer m_pendingChangesTimer;
 };

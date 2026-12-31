@@ -2,76 +2,222 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="uk" sourcelanguage="en">
 <context>
+    <name>GoogleFileSync</name>
+    <message>
+        <location filename="../googlefilesync.cpp" line="56"/>
+        <source>Analyzing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../googlefilesync.cpp" line="58"/>
+        <source>Out of sync</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../googlefilesync.cpp" line="60"/>
+        <source>Syncing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../googlefilesync.cpp" line="62"/>
+        <source>In sync</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../googlefilesync.cpp" line="65"/>
+        <source>Unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <location filename="../mainwindow.ui" line="14"/>
+        <source>Synchronize your Google Drive</source>
+        <translation type="unfinished">Синхронізуйте свій Google Drive</translation>
+    </message>
+    <message>
+        <source>Connect to your Google Drive</source>
+        <translation type="obsolete">Підключіться до вашого диску Google</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation type="obsolete">Підключитися</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="obsolete">Підключено</translation>
+    </message>
+    <message>
+        <source>Synchronize to:</source>
+        <translation type="obsolete">Синхронізувати:</translation>
+    </message>
+    <message>
+        <source>...</source>
+        <translation type="obsolete">...</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation type="obsolete">Старт</translation>
+    </message>
+    <message>
+        <source>Discovering Google Drive</source>
+        <translation type="obsolete">Відкриття Google Drive</translation>
+    </message>
+    <message>
+        <source>Found 0 files</source>
+        <translation type="obsolete">Знайдено 0 файлів</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="obsolete">Скасувати</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="34"/>
+        <location filename="../mainwindow.cpp" line="98"/>
+        <source>Filters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="58"/>
+        <source>Show files with unknown status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="72"/>
+        <source>Show out of sync files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="86"/>
+        <source>Show files being synced</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="100"/>
+        <source>Show in sync files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="105"/>
+        <source>Quit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="125"/>
+        <source>Show files being analyzed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="67"/>
+        <source>Running syncs: %1</source>
+        <translation type="unfinished">Виконується синхронізація: %1</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="70"/>
+        <source>%1 files to analyze</source>
+        <translation type="unfinished">%1 файли для аналізу</translation>
+    </message>
+    <message>
+        <source>Found %1 files</source>
+        <translation type="obsolete">Знайдено %1 файли</translation>
+    </message>
+    <message>
+        <source>Select target directory</source>
+        <translation type="obsolete">Select target directory</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <location filename="../main.cpp" line="53"/>
+        <source>Welcome to GSync</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="54"/>
+        <source>To configure GSync, you need to start by authenticating to your Google Drive. Select the account which you would like to sync.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="63"/>
+        <source>Choose directory where to sync to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="71"/>
+        <location filename="../main.cpp" line="75"/>
+        <source>Found %1 files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="73"/>
+        <source>Discovering files in Google Drive</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="72"/>
+        <source>Cancel</source>
+        <translation type="unfinished">Скасувати</translation>
+    </message>
+</context>
+<context>
     <name>SyncWindow</name>
     <message>
-        <location filename="../syncwindow.ui" line="14"/>
         <source>Synchronize your Google Drive</source>
-        <translation>Синхронізуйте свій Google Drive</translation>
+        <translation type="vanished">Синхронізуйте свій Google Drive</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="43"/>
         <source>Connect to your Google Drive</source>
-        <translation>Підключіться до вашого диску Google</translation>
+        <translation type="vanished">Підключіться до вашого диску Google</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="66"/>
         <source>Connect</source>
-        <translation>Підключитися</translation>
+        <translation type="vanished">Підключитися</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="89"/>
         <source>Connected</source>
-        <translation>Підключено</translation>
+        <translation type="vanished">Підключено</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="131"/>
         <source>Synchronize to:</source>
-        <translation>Синхронізувати:</translation>
+        <translation type="vanished">Синхронізувати:</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="144"/>
         <source>...</source>
-        <translation>...</translation>
+        <translation type="vanished">...</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="183"/>
         <source>Start</source>
-        <translation>Старт</translation>
+        <translation type="vanished">Старт</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="213"/>
         <source>Discovering Google Drive</source>
-        <translation>Відкриття Google Drive</translation>
+        <translation type="vanished">Відкриття Google Drive</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="271"/>
         <source>Found 0 files</source>
-        <translation>Знайдено 0 файлів</translation>
+        <translation type="vanished">Знайдено 0 файлів</translation>
     </message>
     <message>
-        <location filename="../syncwindow.ui" line="297"/>
         <source>Cancel</source>
-        <translation>Скасувати</translation>
+        <translation type="vanished">Скасувати</translation>
     </message>
     <message>
-        <location filename="../syncwindow.cpp" line="43"/>
         <source>Running syncs: %1</source>
-        <translation>Виконується синхронізація: %1</translation>
+        <translation type="vanished">Виконується синхронізація: %1</translation>
     </message>
     <message>
-        <location filename="../syncwindow.cpp" line="46"/>
         <source>%1 files to analyze</source>
-        <translation>%1 файли для аналізу</translation>
+        <translation type="vanished">%1 файли для аналізу</translation>
     </message>
     <message>
-        <location filename="../syncwindow.cpp" line="52"/>
         <source>Found %1 files</source>
-        <translation>Знайдено %1 файли</translation>
+        <translation type="vanished">Знайдено %1 файли</translation>
     </message>
     <message>
-        <location filename="../syncwindow.cpp" line="62"/>
         <source>Select target directory</source>
-        <translation>Select target directory</translation>
+        <translation type="vanished">Select target directory</translation>
     </message>
 </context>
 </TS>
