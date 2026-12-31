@@ -134,7 +134,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" release-assets/GSync-Setup-0.1-x64.exe --clobber
+        run: gh release upload "$RELEASE_TAG" release-assets/GSync-Setup-0.1-x64.exe --clobber --repo "$GITHUB_REPOSITORY"
 
 
   docs:
