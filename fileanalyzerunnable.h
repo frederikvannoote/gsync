@@ -5,6 +5,7 @@
 #include <QSharedPointer>
 class GoogleFileSync;
 class GoogleSyncData;
+struct FileAnalysisUpdate;
 
 
 /**
@@ -24,15 +25,10 @@ public:
     void run() override;
 
 signals:
-    /**
-     * @brief Signal emitted when the MD5 comparison is finished.
-     * @param syncItem The GoogleFileSync item that was analyzed.
-     * @param needsSync True if the local MD5 differs from the Google Drive MD5.
-     * * NOTE: This signal must be connected to a slot in the main thread (Qt::QueuedConnection)
-     * because it is emitted from a worker thread.
-     */
-    void analysisCompleted(GoogleFileSync *syncItem, bool needsSync);
+    void analysisUpdatesAvailable();
 
 private:
+    void queueUpdate(const FileAnalysisUpdate &update);
+
     QSharedPointer<GoogleSyncData> m_data;
 };
