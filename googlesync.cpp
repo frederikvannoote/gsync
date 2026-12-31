@@ -134,6 +134,7 @@ void GoogleSync::abortSyncs()
     if (m_aborting)
         return;
 
+    const bool hadRunningSyncs = m_runningSyncs > 0;
     m_aborting = true;
     m_syncQueue.clear();
 
@@ -149,7 +150,7 @@ void GoogleSync::abortSyncs()
         file->abort(m_activeSyncs.contains(file));
 
     scheduleStatusCounts();
-    if (m_runningSyncs == 0)
+    if (!hadRunningSyncs)
         Q_EMIT abortCompleted();
 }
 

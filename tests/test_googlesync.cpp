@@ -47,35 +47,38 @@ void TestGoogleSync::statusCountsFollowCurrentStates()
     sync.add(firstFile);
     sync.add(secondFile);
 
-    QSignalSpy unknownSpy(&sync, &GoogleSync::unknownItemsChanged);
+    const QVector<GoogleFileSync *> files = sync.files();
+    QCOMPARE(files.size(), 2);
+
     QSignalSpy analyzingSpy(&sync, &GoogleSync::analyzingItemsChanged);
     QSignalSpy outOfSyncSpy(&sync, &GoogleSync::outOfSyncItemsChanged);
     QSignalSpy syncingSpy(&sync, &GoogleSync::syncingItemsChanged);
     QSignalSpy syncedSpy(&sync, &GoogleSync::syncedItemsChanged);
-    QVERIFY(unknownSpy.isValid());
     QVERIFY(analyzingSpy.isValid());
     QVERIFY(outOfSyncSpy.isValid());
     QVERIFY(syncingSpy.isValid());
     QVERIFY(syncedSpy.isValid());
 
-    const QVector<GoogleFileSync *> files = sync.files();
-    QCOMPARE(files.size(), 2);
+    // Stop the analyzers before asserting synthetic state transitions.
+    sync.abortSyncs();
+    QTRY_COMPARE_WITH_TIMEOUT(outOfSyncSpy.size(), 1, 1000);
+    QCOMPARE(outOfSyncSpy.last().at(0).toInt(), 2);
 
     files.first()->setState(GoogleFileSync::State::ANALYZING);
-    QTRY_COMPARE_WITH_TIMEOUT(unknownSpy.size(), 1, 1000);
-    QCOMPARE(unknownSpy.last().at(0).toInt(), 1);
     QTRY_COMPARE_WITH_TIMEOUT(analyzingSpy.size(), 1, 1000);
     QCOMPARE(analyzingSpy.last().at(0).toInt(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(outOfSyncSpy.size(), 2, 1000);
+    QCOMPARE(outOfSyncSpy.last().at(0).toInt(), 1);
 
     files.first()->setState(GoogleFileSync::State::OUTOFSYNC);
     QTRY_COMPARE_WITH_TIMEOUT(analyzingSpy.size(), 2, 1000);
     QCOMPARE(analyzingSpy.last().at(0).toInt(), 0);
-    QTRY_COMPARE_WITH_TIMEOUT(outOfSyncSpy.size(), 1, 1000);
-    QCOMPARE(outOfSyncSpy.last().at(0).toInt(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(outOfSyncSpy.size(), 3, 1000);
+    QCOMPARE(outOfSyncSpy.last().at(0).toInt(), 2);
 
     files.first()->setState(GoogleFileSync::State::SYNCING);
-    QTRY_COMPARE_WITH_TIMEOUT(outOfSyncSpy.size(), 2, 1000);
-    QCOMPARE(outOfSyncSpy.last().at(0).toInt(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(outOfSyncSpy.size(), 4, 1000);
+    QCOMPARE(outOfSyncSpy.last().at(0).toInt(), 1);
     QTRY_COMPARE_WITH_TIMEOUT(syncingSpy.size(), 1, 1000);
     QCOMPARE(syncingSpy.last().at(0).toInt(), 1);
 

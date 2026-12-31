@@ -93,11 +93,11 @@ void GoogleDrive::cancelDownload(GoogleFileDownload *localFile)
     const QString temporaryPath = localFile->file.fileName();
     if (localFile->file.isOpen())
         localFile->file.close();
+    delete localFile;
     if (!temporaryPath.isEmpty() && QFile::exists(temporaryPath)
         && !QFile::remove(temporaryPath)) {
         qWarning() << "Could not remove canceled download temporary file:" << temporaryPath;
     }
-    delete localFile;
 }
 
 void GoogleDrive::retrieveFiles(const QString &pageToken)
