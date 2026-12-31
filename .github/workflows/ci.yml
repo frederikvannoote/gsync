@@ -1,6 +1,10 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
 
 jobs:
   build-windows:
@@ -109,6 +113,28 @@ jobs:
         with:
           name: GSync-Windows-Installer
           path: build/installer/GSync-Setup-0.1-x64.exe
+          if-no-files-found: error
+
+
+  publish-release:
+    name: Attach installer to GitHub Release
+    if: github.event_name == 'release' && github.event.action == 'published'
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows installer
+        uses: actions/download-artifact@v7
+        with:
+          name: GSync-Windows-Installer
+          path: release-assets
+
+      - name: Upload installer to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" release-assets/GSync-Setup-0.1-x64.exe --clobber
 
 
   docs:
