@@ -228,6 +228,13 @@ void GoogleSync::onAnalysisUpdatesAvailable()
 
 void GoogleSync::processAnalysisUpdates()
 {
+    if (m_aborting) {
+        QMutexLocker locker(&m_analysisData->mutex);
+        m_analysisData->m_analysisUpdates.clear();
+        m_analysisData->m_updateNotificationPending = false;
+        return;
+    }
+
     QQueue<FileAnalysisUpdate> updates;
     bool hasPendingUpdates = false;
     {
